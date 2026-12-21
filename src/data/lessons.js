@@ -848,6 +848,30 @@ export const LESSONS = {
           { from: 'tools', to: 'critic', label: 'Desktop + Mobile PNG', active: true, color: '#f59e0b' },
           { from: 'critic', to: 'agent', label: 'Rubric Diff -> Patch', active: true, color: '#10b981' }
         ]
+      },
+      {
+        step: 3,
+        title: 'Khác biệt cốt lõi: Gọi LLM API thuần vs Dùng AI Agent có sẵn',
+        badge: 'API VS AGENT HARNESS',
+        metrics: { rawApi: 'Stateless (1-shot)', agentHarness: 'Stateful Multi-Step', cost: 'API rẻ · Agent lặp nhiều', control: 'API tự chủ 100%' },
+        explanation: 'Nhiều người hay nhầm "Model AI" với "AI Agent". Gọi LLM API thuần (OpenAI/Gemini/Anthropic API) chỉ là 1 hàm Stateless (gửi prompt -> trả text, không nhớ hội thoại cũ, không tự mở file hay chạy terminal). Còn AI Agent có sẵn (như Antigravity, Claude Code, Codex, ChatGPT Persistent) là một "Hệ điều hành (Agent Harness)" bọc quanh API: tự quản lý Memory/Compaction, tự gọi Tool/MCP, tự chạy test và lặp sửa lỗi cho đến khi đạt mục tiêu!',
+        whatChanged: [
+          { type: 'info', text: 'Dùng LLM API thuần khi nhúng AI vào App/SaaS của bạn (chi phí thấp, kiểm soát chặt latency & schema JSON)' },
+          { type: 'add', text: 'Dùng Agent Harness có sẵn khi cần tự động hóa quy trình phức tạp (code, debug, review, duyệt web, chạy nhiều bước)' }
+        ],
+        proTip: 'Từ khóa để research sâu: "Stateless LLM API vs Agentic Harness", "Tool Calling / Function Calling", "Context Compaction", "ReAct Loop". Hãy click trực tiếp vào từng khối 3D trên sơ đồ để xem giải thích chi tiết và copy từ khóa research!',
+        nodes: [
+          { id: 'app', name: 'App gọi API thuần', type: 'app', x: 0, y: 110, status: 'active', desc: '1-shot POST /responses' },
+          { id: 'api', name: 'Stateless LLM API', type: 'attention', x: 220, y: 80, status: 'active', desc: 'Không tự nhớ · Rẻ · Nhanh' },
+          { id: 'harness', name: 'Agent Harness có sẵn', type: 'agent', x: 20, y: 270, status: 'busy', desc: 'Antigravity / Claude Code' },
+          { id: 'loop', name: 'Memory + MCP + Retry', type: 'control-plane', x: 250, y: 250, status: 'busy', desc: 'Tự đọc file, test & sửa' },
+          { id: 'llm2', name: 'LLM Core (N lượt gọi)', type: 'gpu', x: 430, y: 190, status: 'active', desc: 'Tốn nhiều token hơn API đơn' }
+        ],
+        traffic: [
+          { from: 'app', to: 'api', label: '1 Request -> 1 Output', active: true, color: '#38bdf8' },
+          { from: 'harness', to: 'loop', label: 'Plan + Tool Loop', active: true, color: '#a855f7' },
+          { from: 'loop', to: 'llm2', label: 'Multi-Turn Reasoning', active: true, color: '#10b981' }
+        ]
       }
     ]
   },

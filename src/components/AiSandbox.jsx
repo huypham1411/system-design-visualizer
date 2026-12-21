@@ -367,6 +367,17 @@ export default function AiSandbox({ isDarkMode = true }) {
                   <strong>Quantization (FP8/INT4)</strong> giảm 2–4x VRAM; <strong>Prefix KV Caching</strong> tái dùng System Prompt (-70% TTFT); <strong>Speculative Decoding</strong> dùng model nhỏ đoán trước 5 token tăng tốc 2–3x; <strong>Model Routing</strong> đẩy câu dễ sang model nhẹ.
                 </p>
               </div>
+
+              <div className="p-3 rounded-xl bg-indigo-950/50 border border-indigo-500/35 space-y-1 md:col-span-2">
+                <div className="font-mono font-bold text-cyan-300">5. Khác biệt: Gọi LLM API thuần vs Dùng Agent có sẵn (Antigravity / Claude Code / ChatGPT)</div>
+                <p className="text-slate-300">
+                  <strong>LLM API thuần (Stateless):</strong> Bạn gửi 1 HTTP request (prompt) → nhận text/JSON trả về; không tự nhớ lịch sử, không tự mở file hay chạy lệnh — đổi lại <strong>rẻ, nhanh, kiểm soát 100%</strong> khi tích hợp vào sản phẩm SaaS.{' '}
+                  <strong>Agent có sẵn (Agent Harness):</strong> Là lớp khung bọc quanh API gồm <em>Memory/Compaction + Tool/MCP Executor + Retry Loop + Guardrails</em> để tự làm việc nhiều bước (code → chạy test → chụp ảnh → tự sửa).
+                  <span className="block mt-1 text-indigo-300 font-mono text-[10px]">
+                    Từ khóa research: Stateless LLM API vs Agent Harness · Tool Calling · Context Compaction · vLLM PagedAttention · Tensor Parallelism · NVLink vs InfiniBand RDMA
+                  </span>
+                </p>
+              </div>
             </div>
           )}
         </div>

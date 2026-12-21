@@ -1,21 +1,22 @@
-import React, { useState } from 'react';
-import { 
-  Server, Database, HardDrive, Cpu, Shield, Globe, 
-  Layers, MessageSquare, Cloud, Activity, AlertTriangle, 
-  Zap, CheckCircle2, XCircle, RotateCcw, ZoomIn, ZoomOut, Sliders,
-  Network, Wifi, ShieldAlert, Brain, Sparkles, Boxes, Bot
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Server, Database, HardDrive, Cpu, Shield, Globe,
+  Layers, MessageSquare, Cloud, Activity, AlertTriangle,
+  Zap, RotateCcw, ZoomIn, ZoomOut, Sliders,
+  Network, Wifi, ShieldAlert, Brain, Boxes, Bot,
+  Move, X, Copy, Check, Search
 } from 'lucide-react';
+import { NODE_KNOWLEDGE } from '../utils/nodeKnowledge';
 
 /**
- * 🎨 2.5D ISOMETRIC ARCHITECTURE CANVAS
- * ============================================================================
- * Vẽ các thành phần hệ thống dưới góc nhìn 2.5D Isometric với hiệu ứng
- * luồng gói tin chuyển động phát quang và mô phỏng sự cố thời gian thực.
+ * 🎨 2.5D ISOMETRIC ARCHITECTURE CANVAS (V2 — Interactive Drag/Pan + 3-Layer Z-Order + Deep-Dive)
+ * - Layer 1: Connection Tracks & Animated Flow Pulses
+ * - Layer 2: Depth-sorted 2.5D Isometric Nodes (draggable!)
+ * - Layer 3: Foreground Traffic Badges & Node Labels (NEVER occluded by 3D blocks!)
  */
 
-// Hàm biến đổi tọa độ 2D mặt phẳng sang 2.5D Isometric
 function toIso(x, y, z = 0) {
-  const angle = Math.PI / 6; // 30 độ
+  const angle = Math.PI / 6;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const isoX = (x - y) * cos;
@@ -23,10 +24,10 @@ function toIso(x, y, z = 0) {
   return { x: isoX + 460, y: isoY + 120 };
 }
 
-export default function IsometricCanvas({ 
-  nodes = [], 
-  traffic = [], 
-  metrics = {}, 
+export default function IsometricCanvas({
+  nodes = [],
+  traffic = [],
+  metrics = {},
   isChaosMode = false,
   chaosNodes = {},
   onToggleChaosNode = () => {},
@@ -34,9 +35,96 @@ export default function IsometricCanvas({
   heroVisual = null
 }) {
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [nodeOffsets, setNodeOffsets] = useState({});
   const [selectedNode, setSelectedNode] = useState(null);
+  const [copiedKw, setCopiedKw] = useState(null);
 
-  // Icon ánh xạ theo loại Node
+  const svgRef = useRef(null);
+  const dragRef = useRef(null);
+  const didDragRef = useRef(false);
+
+  // Reset custom offsets when the set of node IDs changes (switching lessons/steps)
+  const nodeSig = nodes.map(n => n.id).join(',');
+  useEffect(() => {
+    setNodeOffsets({});
+    setSelectedNode(null);
+  }, [nodeSig]);
+
+  const getNodePoint = (node) => {
+    const base = toIso(node.x, node.y);
+    const off = nodeOffsets[node.id] || { dx: 0, dy: 0 };
+    return { x: base.x + off.dx, y: base.y + off.dy };
+  };
+
+  const clientToSvgDelta = (dxPx, dyPx) => {
+    const svg = svgRef.current;
+    if (!svg) return { dx: dxPx, dy: dyPx };
+    const rect = svg.getBoundingClientRect();
+    const scaleX = 920 / Math.max(1, rect.width);
+    const scaleY = 520 / Math.max(1, rect.height);
+    return { dx: (dxPx * scaleX) / zoom, dy: (dyPx * scaleY) / zoom };
+  };
+
+  const handleSvgPointerDown = (e) => {
+    if (e.button !== 0) return;
+    didDragRef.current = false;
+    dragRef.current = {
+      type: 'pan',
+      startX: e.clientX,
+      startY: e.clientY,
+      origPanX: pan.x,
+      origPanY: pan.y
+    };
+  };
+
+  const handleNodePointerDown = (e, node) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    didDragRef.current = false;
+    const curOff = nodeOffsets[node.id] || { dx: 0, dy: 0 };
+    dragRef.current = {
+      type: 'node',
+      nodeId: node.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origDx: curOff.dx,
+      origDy: curOff.dy
+    };
+  };
+
+  const handlePointerMove = (e) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const rawDx = e.clientX - d.startX;
+    const rawDy = e.clientY - d.startY;
+    if (Math.hypot(rawDx, rawDy) > 4) {
+      didDragRef.current = true;
+    }
+    if (!didDragRef.current) return;
+
+    if (d.type === 'node') {
+      const { dx, dy } = clientToSvgDelta(rawDx, rawDy);
+      setNodeOffsets(prev => ({
+        ...prev,
+        [d.nodeId]: { dx: d.origDx + dx, dy: d.origDy + dy }
+      }));
+    } else if (d.type === 'pan') {
+      const { dx, dy } = clientToSvgDelta(rawDx, rawDy);
+      setPan({ x: d.origPanX + dx, y: d.origPanY + dy });
+    }
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current = null;
+  };
+
+  const resetView = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setNodeOffsets({});
+  };
+
   const getNodeIcon = (type) => {
     switch (type) {
       case 'client': return Globe;
@@ -61,7 +149,6 @@ export default function IsometricCanvas({
     }
   };
 
-  // Màu sắc theo loại Node
   const getNodeColors = (type, isDead, isOverheated) => {
     if (isDead) {
       return {
@@ -69,7 +156,7 @@ export default function IsometricCanvas({
         left: isDarkMode ? '#1f0d10' : '#fca5a5',
         right: isDarkMode ? '#17090b' : '#ef4444',
         border: '#ef4444',
-        text: '#ef4444'
+        text: 'text-rose-400'
       };
     }
     if (isOverheated) {
@@ -78,126 +165,82 @@ export default function IsometricCanvas({
         left: isDarkMode ? '#291008' : '#fdba74',
         right: isDarkMode ? '#1e0b05' : '#f97316',
         border: '#f97316',
-        text: '#f97316'
+        text: 'text-orange-400'
       };
     }
 
     switch (type) {
       case 'client':
-        return {
-          top: isDarkMode ? '#132338' : '#e0f2fe',
-          left: isDarkMode ? '#0d1827' : '#bae6fd',
-          right: isDarkMode ? '#08101a' : '#7dd3fc',
-          border: '#38bdf8',
-          text: '#38bdf8'
-        };
+        return { top: isDarkMode ? '#132338' : '#e0f2fe', left: isDarkMode ? '#0d1827' : '#bae6fd', right: isDarkMode ? '#08101a' : '#7dd3fc', border: '#38bdf8', text: 'text-sky-400' };
       case 'cache':
-        return {
-          top: isDarkMode ? '#281c0b' : '#fef3c7',
-          left: isDarkMode ? '#1b1307' : '#fde68a',
-          right: isDarkMode ? '#110c04' : '#fcd34d',
-          border: '#f59e0b',
-          text: '#f59e0b'
-        };
+        return { top: isDarkMode ? '#281c0b' : '#fef3c7', left: isDarkMode ? '#1b1307' : '#fde68a', right: isDarkMode ? '#110c04' : '#fcd34d', border: '#f59e0b', text: 'text-amber-400' };
       case 'db':
-        return {
-          top: isDarkMode ? '#0d2822' : '#d1fae5',
-          left: isDarkMode ? '#091c18' : '#a7f3d0',
-          right: isDarkMode ? '#061310' : '#6ee7b7',
-          border: '#10b981',
-          text: '#10b981'
-        };
+        return { top: isDarkMode ? '#0d2822' : '#d1fae5', left: isDarkMode ? '#091c18' : '#a7f3d0', right: isDarkMode ? '#061310' : '#6ee7b7', border: '#10b981', text: 'text-emerald-400' };
       case 'queue':
-        return {
-          top: isDarkMode ? '#231433' : '#f3e8ff',
-          left: isDarkMode ? '#180d24' : '#e9d5ff',
-          right: isDarkMode ? '#100818' : '#d8b4fe',
-          border: '#a855f7',
-          text: '#a855f7'
-        };
+        return { top: isDarkMode ? '#231433' : '#f3e8ff', left: isDarkMode ? '#180d24' : '#e9d5ff', right: isDarkMode ? '#100818' : '#d8b4fe', border: '#a855f7', text: 'text-purple-400' };
       case 'auth':
-        return {
-          top: isDarkMode ? '#162038' : '#e0e7ff',
-          left: isDarkMode ? '#0f1628' : '#c7d2fe',
-          right: isDarkMode ? '#0a0f1c' : '#a5b4fc',
-          border: '#6366f1',
-          text: '#818cf8'
-        };
+        return { top: isDarkMode ? '#162038' : '#e0e7ff', left: isDarkMode ? '#0f1628' : '#c7d2fe', right: isDarkMode ? '#0a0f1c' : '#a5b4fc', border: '#6366f1', text: 'text-indigo-400' };
       case 'control-plane':
-        return {
-          top: isDarkMode ? '#0f2733' : '#cffafe',
-          left: isDarkMode ? '#0a1b24' : '#a5f3fc',
-          right: isDarkMode ? '#061218' : '#67e8f9',
-          border: '#06b6d4',
-          text: '#22d3ee'
-        };
+        return { top: isDarkMode ? '#0f2733' : '#cffafe', left: isDarkMode ? '#0a1b24' : '#a5f3fc', right: isDarkMode ? '#061218' : '#67e8f9', border: '#06b6d4', text: 'text-cyan-400' };
       case 'router':
       case 'switch':
-        return {
-          top: isDarkMode ? '#1e1638' : '#ede9fe',
-          left: isDarkMode ? '#151029' : '#ddd6fe',
-          right: isDarkMode ? '#0e0a1c' : '#c4b5fd',
-          border: '#a855f7',
-          text: '#c084fc'
-        };
+        return { top: isDarkMode ? '#1e1638' : '#ede9fe', left: isDarkMode ? '#151029' : '#ddd6fe', right: isDarkMode ? '#0e0a1c' : '#c4b5fd', border: '#a855f7', text: 'text-purple-300' };
       case 'firewall':
-        return {
-          top: isDarkMode ? '#2f1512' : '#ffedd5',
-          left: isDarkMode ? '#210e0c' : '#fed7aa',
-          right: isDarkMode ? '#160908' : '#fdba74',
-          border: '#f97316',
-          text: '#fb923c'
-        };
+        return { top: isDarkMode ? '#2f1512' : '#ffedd5', left: isDarkMode ? '#210e0c' : '#fed7aa', right: isDarkMode ? '#160908' : '#fdba74', border: '#f97316', text: 'text-orange-400' };
       case 'tokenizer':
       case 'attention':
-        return {
-          top: isDarkMode ? '#161b3a' : '#e0e7ff',
-          left: isDarkMode ? '#0f132b' : '#c7d2fe',
-          right: isDarkMode ? '#090c1d' : '#a5b4fc',
-          border: '#818cf8',
-          text: '#a5b4fc'
-        };
+        return { top: isDarkMode ? '#161b3a' : '#e0e7ff', left: isDarkMode ? '#0f132b' : '#c7d2fe', right: isDarkMode ? '#090c1d' : '#a5b4fc', border: '#818cf8', text: 'text-indigo-300' };
       case 'gpu':
-        return {
-          top: isDarkMode ? '#102a2a' : '#ccfbf1',
-          left: isDarkMode ? '#0b1e1e' : '#99f6e4',
-          right: isDarkMode ? '#071414' : '#5eead4',
-          border: '#14b8a6',
-          text: '#2dd4bf'
-        };
+        return { top: isDarkMode ? '#102a2a' : '#ccfbf1', left: isDarkMode ? '#0b1e1e' : '#99f6e4', right: isDarkMode ? '#071414' : '#5eead4', border: '#14b8a6', text: 'text-teal-300' };
       case 'vectordb':
-        return {
-          top: isDarkMode ? '#1f1636' : '#fae8ff',
-          left: isDarkMode ? '#160f26' : '#f5d0fe',
-          right: isDarkMode ? '#0f0a1a' : '#f0abfc',
-          border: '#d946ef',
-          text: '#e879f9'
-        };
+        return { top: isDarkMode ? '#1f1636' : '#fae8ff', left: isDarkMode ? '#160f26' : '#f5d0fe', right: isDarkMode ? '#0f0a1a' : '#f0abfc', border: '#d946ef', text: 'text-fuchsia-300' };
       case 'agent':
-        return {
-          top: isDarkMode ? '#0d2638' : '#e0f2fe',
-          left: isDarkMode ? '#091b29' : '#bae6fd',
-          right: isDarkMode ? '#05121c' : '#7dd3fc',
-          border: '#38bdf8',
-          text: '#7dd3fc'
-        };
+        return { top: isDarkMode ? '#0d2638' : '#e0f2fe', left: isDarkMode ? '#091b29' : '#bae6fd', right: isDarkMode ? '#05121c' : '#7dd3fc', border: '#38bdf8', text: 'text-sky-300' };
       default:
-        return {
-          top: isDarkMode ? '#1a2333' : '#f1f5f9',
-          left: isDarkMode ? '#131924' : '#e2e8f0',
-          right: isDarkMode ? '#0d111a' : '#cbd5e1',
-          border: '#64748b',
-          text: '#94a3b8'
-        };
+        return { top: isDarkMode ? '#1a2333' : '#f1f5f9', left: isDarkMode ? '#131924' : '#e2e8f0', right: isDarkMode ? '#0d111a' : '#cbd5e1', border: '#64748b', text: 'text-slate-300' };
     }
   };
 
+  // Precompute projected & dragged points
+  const positionedNodes = nodes
+    .map(n => ({ ...n, pt: getNodePoint(n) }))
+    .sort((a, b) => a.pt.y - b.pt.y);
+
+  const pointMap = new Map(positionedNodes.map(n => [n.id, n.pt]));
+
+  const computedTraffic = traffic
+    .map((t, idx) => {
+      const p1 = pointMap.get(t.from);
+      const p2 = pointMap.get(t.to);
+      if (!p1 || !p2) return null;
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2 - 28;
+      const pathD = `M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`;
+      const isSevered = !!(chaosNodes[t.from] || chaosNodes[t.to]);
+      const labelText = isSevered ? 'LINK SEVERED' : t.label;
+      return { ...t, idx, p1, p2, midX, midY, pathD, isSevered, labelText };
+    })
+    .filter(Boolean);
+
+  const selectedKnowledge = selectedNode ? (NODE_KNOWLEDGE[selectedNode.type] || NODE_KNOWLEDGE.app) : null;
+
+  const copyKeyword = (kw) => {
+    navigator.clipboard?.writeText(kw).catch(() => {});
+    setCopiedKw(kw);
+    setTimeout(() => setCopiedKw(null), 1500);
+  };
+
   return (
-    <div className={`relative w-full h-[520px] rounded-2xl border overflow-hidden transition-colors ${
-      isDarkMode 
-        ? 'bg-[#0d121d] border-[#1e293b] bg-isometric-grid-dark' 
-        : 'bg-[#faf8f5] border-[#e2e8f0] bg-isometric-grid-light'
-    }`}>
+    <div
+      className={`relative w-full h-[540px] rounded-2xl border overflow-hidden transition-colors ${
+        isDarkMode
+          ? 'bg-[#0d121d] border-[#1e293b] bg-isometric-grid-dark'
+          : 'bg-[#faf8f5] border-[#e2e8f0] bg-isometric-grid-light'
+      }`}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerLeave={handlePointerUp}
+    >
       {/* Subtle Nano Banana Atmospheric Backdrop */}
       {heroVisual && isDarkMode && (
         <div
@@ -205,14 +248,15 @@ export default function IsometricCanvas({
           style={{ backgroundImage: `url(${heroVisual})` }}
         />
       )}
+
       {/* Top HUD: Real-time Metric Indicators */}
-      <div className="absolute top-4 left-4 right-36 z-20 flex flex-wrap gap-2 pointer-events-none">
+      <div className="absolute top-4 left-4 right-40 z-20 flex flex-wrap gap-2 pointer-events-none">
         {Object.entries(metrics).map(([key, val]) => (
-          <div 
+          <div
             key={key}
             className={`px-3 py-1.5 rounded-lg border text-xs font-mono backdrop-blur-md shadow-sm flex items-center gap-1.5 ${
-              isDarkMode 
-                ? 'bg-slate-900/85 border-slate-700/60 text-slate-200' 
+              isDarkMode
+                ? 'bg-slate-900/85 border-slate-700/60 text-slate-200'
                 : 'bg-white/90 border-slate-200 text-slate-800'
             }`}
           >
@@ -223,48 +267,104 @@ export default function IsometricCanvas({
         ))}
       </div>
 
-      {/* Top Right: Zoom & Reset Controls */}
-      <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 p-1.5 rounded-xl">
-        <button 
-          onClick={() => setZoom(z => Math.max(0.7, z - 0.1))} 
+      {/* Top Right: Zoom & Reset Layout Controls */}
+      <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-700/60 p-1.5 rounded-xl">
+        <button
+          onClick={() => setZoom(z => Math.max(0.65, Number((z - 0.1).toFixed(2))))}
           className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
-          title="Zoom Out"
+          title="Thu nhỏ"
         >
           <ZoomOut className="w-4 h-4" />
         </button>
-        <span className="text-xs font-mono text-slate-400 px-1">{Math.round(zoom * 100)}%</span>
-        <button 
-          onClick={() => setZoom(z => Math.min(1.4, z + 0.1))} 
+        <span className="text-xs font-mono text-slate-300 px-1">{Math.round(zoom * 100)}%</span>
+        <button
+          onClick={() => setZoom(z => Math.min(1.5, Number((z + 0.1).toFixed(2))))}
           className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
-          title="Zoom In"
+          title="Phóng to"
         >
           <ZoomIn className="w-4 h-4" />
         </button>
-        <button 
-          onClick={() => setZoom(1)} 
-          className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition border-l border-slate-700 ml-1"
-          title="Reset Zoom"
+        <button
+          onClick={resetView}
+          className="p-1.5 text-slate-400 hover:text-cyan-300 rounded-lg hover:bg-slate-800 transition border-l border-slate-700 ml-1"
+          title="Đặt lại vị trí node, pan và zoom"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Chaos Monkey Mode Hint Badge */}
-      {isChaosMode && (
-        <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 bg-rose-500/15 border border-rose-500/40 text-rose-300 px-3 py-1.5 rounded-xl text-xs font-mono animate-pulse">
-          <AlertTriangle className="w-4 h-4 text-rose-400" />
-          <span>CHAOS MODE ON: Click on any server node to kill or revive it!</span>
+      {/* Interactive Hint Pill (Bottom Left when no Node Inspector open) */}
+      {!selectedNode && !isChaosMode && (
+        <div className="absolute bottom-3 left-4 z-20 flex items-center gap-2 bg-slate-900/80 border border-slate-700/60 text-slate-300 px-3 py-1.5 rounded-xl text-[11px] font-mono backdrop-blur-md pointer-events-none">
+          <Move className="w-3.5 h-3.5 text-cyan-400" />
+          <span>Kéo từng khối 3D để giãn rộng · Kéo nền để di chuyển · Click khối để xem chi tiết &amp; từ khóa</span>
         </div>
       )}
 
-      {/* Main Isometric SVG Stage */}
-      <svg 
-        className="w-full h-full cursor-grab active:cursor-grabbing select-none"
+      {/* Chaos Monkey Mode Hint Badge */}
+      {isChaosMode && (
+        <div className="absolute bottom-3 left-4 z-20 flex items-center gap-2 bg-rose-500/15 border border-rose-500/40 text-rose-300 px-3 py-1.5 rounded-xl text-xs font-mono animate-pulse">
+          <AlertTriangle className="w-4 h-4 text-rose-400" />
+          <span>CHAOS MODE ON: Click vào bất kỳ node nào để đánh sập hoặc khôi phục!</span>
+        </div>
+      )}
+
+      {/* Node Deep-Dive & Research Keywords Card */}
+      {selectedNode && selectedKnowledge && (
+        <div className="absolute bottom-3 left-4 right-4 md:right-auto md:w-[430px] z-30 p-3.5 rounded-2xl bg-[#0b1222]/95 border border-cyan-500/45 shadow-2xl backdrop-blur-md space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold text-white flex items-center gap-2">
+                <span>{selectedNode.name}</span>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  {selectedNode.type}
+                </span>
+              </div>
+              <div className="text-[11px] font-mono text-slate-400">{selectedNode.desc}</div>
+            </div>
+            <button
+              onClick={() => setSelectedNode(null)}
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              title="Đóng"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-200 leading-relaxed">
+            <strong className="text-cyan-300">Vai trò:</strong> {selectedKnowledge.role}
+          </p>
+          <p className="text-[11px] text-slate-300 leading-relaxed">
+            <strong className="text-amber-300">Vì sao cần:</strong> {selectedKnowledge.why}
+          </p>
+          <div className="pt-1">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1">
+              <Search className="w-3 h-3 text-cyan-400" />
+              Từ khóa để research sâu hơn (click để copy):
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {selectedKnowledge.keywords.map(kw => (
+                <button
+                  key={kw}
+                  onClick={() => copyKeyword(kw)}
+                  className="text-[10px] font-mono px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-cyan-500/20 border border-slate-700 hover:border-cyan-400/50 text-cyan-200 flex items-center gap-1 transition"
+                >
+                  {copiedKw === kw ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 opacity-60" />}
+                  <span>{kw}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Interactive Isometric SVG Stage */}
+      <svg
+        ref={svgRef}
+        className="w-full h-full cursor-grab active:cursor-grabbing select-none touch-none"
         viewBox="0 0 920 520"
-        style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
+        onPointerDown={handleSvgPointerDown}
       >
         <defs>
-          {/* Neon Glow Filters */}
           <filter id="glow-amber" x="-30%" y="-30%" width="160%" height="160%">
             <feGaussianBlur stdDeviation="3" result="blur" />
             <feMerge>
@@ -272,7 +372,6 @@ export default function IsometricCanvas({
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
-
           <filter id="glow-cyan" x="-30%" y="-30%" width="160%" height="160%">
             <feGaussianBlur stdDeviation="3" result="blur" />
             <feMerge>
@@ -280,7 +379,6 @@ export default function IsometricCanvas({
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
-
           <filter id="glow-rose" x="-30%" y="-30%" width="160%" height="160%">
             <feGaussianBlur stdDeviation="4" result="blur" />
             <feMerge>
@@ -288,184 +386,185 @@ export default function IsometricCanvas({
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
-
-          {/* Gradients */}
-          <linearGradient id="wire-gradient-amber" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.8" />
-            <stop offset="100%" stopColor="#d97706" stopOpacity="0.2" />
-          </linearGradient>
         </defs>
 
-        {/* 1. Traffic Connection Lines & Animated Flow Packets */}
-        {traffic.map((t, idx) => {
-          const fromNode = nodes.find(n => n.id === t.from);
-          const toNode = nodes.find(n => n.id === t.to);
-          if (!fromNode || !toNode) return null;
-
-          const p1 = toIso(fromNode.x, fromNode.y);
-          const p2 = toIso(toNode.x, toNode.y);
-
-          const midX = (p1.x + p2.x) / 2;
-          const midY = (p1.y + p2.y) / 2 - 25;
-          const pathD = `M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`;
-
-          const isSevered = chaosNodes[fromNode.id] || chaosNodes[toNode.id];
-
-          return (
-            <g key={`traffic-${idx}`}>
-              {/* Underlying Static Track */}
+        <g transform={`translate(${460 + pan.x}, ${260 + pan.y}) scale(${zoom}) translate(-460, -260)`}>
+          {/* LAYER 1: Traffic Connection Lines & Animated Flow Pulses ONLY */}
+          {computedTraffic.map(t => (
+            <g key={`track-${t.idx}`}>
               <path
-                d={pathD}
+                d={t.pathD}
                 fill="none"
-                stroke={isSevered ? '#475569' : (isDarkMode ? '#1e293b' : '#cbd5e1')}
-                strokeWidth={isSevered ? 1.5 : 2.5}
-                strokeDasharray={isSevered ? '4 4' : 'none'}
+                stroke={t.isSevered ? '#475569' : (isDarkMode ? '#24324a' : '#cbd5e1')}
+                strokeWidth={t.isSevered ? 1.5 : 2.5}
+                strokeDasharray={t.isSevered ? '4 4' : 'none'}
               />
-
-              {/* Glowing Animated Pulse Stream */}
-              {!isSevered && t.active && (
+              {!t.isSevered && t.active && (
                 <path
-                  d={pathD}
+                  d={t.pathD}
                   fill="none"
                   stroke={t.color || '#f59e0b'}
-                  strokeWidth={t.plane === 'control' ? '2' : '2.5'}
+                  strokeWidth={t.plane === 'control' ? '2' : '2.6'}
                   strokeDasharray={t.plane === 'control' ? '4 6' : '8 6'}
                   className="animate-flow-dash"
                   filter={t.color === '#06b6d4' ? 'url(#glow-cyan)' : 'url(#glow-amber)'}
                 />
               )}
-
-              {/* Traffic Label */}
-              {t.label && (
-                <g transform={`translate(${midX}, ${midY - 4})`}>
-                  <rect
-                    x="-45"
-                    y="-10"
-                    width="90"
-                    height="18"
-                    rx="9"
-                    fill={isDarkMode ? '#0f172a' : '#ffffff'}
-                    stroke={isSevered ? '#ef4444' : (t.color || '#f59e0b')}
-                    strokeWidth="1"
-                    opacity="0.9"
-                  />
-                  <text
-                    x="0"
-                    y="3"
-                    textAnchor="middle"
-                    fill={isSevered ? '#ef4444' : (isDarkMode ? '#f1f5f9' : '#1e293b')}
-                    fontSize="9"
-                    fontFamily="JetBrains Mono"
-                    fontWeight="600"
-                  >
-                    {isSevered ? 'LINK SEVERED' : t.label}
-                  </text>
-                </g>
-              )}
             </g>
-          );
-        })}
+          ))}
 
-        {/* 2. 2.5D Isometric Node Tiles */}
-        {nodes.map(node => {
-          const pt = toIso(node.x, node.y);
-          const isDead = chaosNodes[node.id] || node.status === 'dead';
-          const isOverheated = node.status === 'overheat';
-          const colors = getNodeColors(node.type, isDead, isOverheated);
-          const IconComponent = getNodeIcon(node.type);
+          {/* LAYER 2: Depth-Sorted 2.5D Isometric Node Blocks (Draggable!) */}
+          {positionedNodes.map(node => {
+            const pt = node.pt;
+            const isDead = chaosNodes[node.id] || node.status === 'dead';
+            const isOverheated = node.status === 'overheat';
+            const isSelected = selectedNode?.id === node.id;
+            const colors = getNodeColors(node.type, isDead, isOverheated);
+            const IconComponent = getNodeIcon(node.type);
 
-          const W = 64; // Bán kính ngang tile
-          const H = 34; // Chiều cao mặt trên
-          const D = 28; // Chiều dày 3D (Extrusion depth)
+            const W = 64;
+            const H = 34;
+            const D = 28;
 
-          return (
-            <g 
-              key={node.id} 
-              transform={`translate(${pt.x}, ${pt.y})`}
-              className={`cursor-pointer transition-transform duration-300 ${isOverheated ? 'animate-overheat' : ''}`}
-              onClick={() => {
-                if (isChaosMode) {
-                  onToggleChaosNode(node.id);
-                } else {
-                  setSelectedNode(node);
-                }
-              }}
-            >
-              {/* Thân bên trái khối 3D (Left Extrusion Face) */}
-              <polygon
-                points={`-${W},0 0,${H} 0,${H + D} -${W},${D}`}
-                fill={colors.left}
-                stroke={colors.border}
-                strokeWidth="1"
-              />
-
-              {/* Thân bên phải khối 3D (Right Extrusion Face) */}
-              <polygon
-                points={`0,${H} ${W},0 ${W},${D} 0,${H + D}`}
-                fill={colors.right}
-                stroke={colors.border}
-                strokeWidth="1"
-              />
-
-              {/* Mặt trên khối 3D (Top Face) */}
-              <polygon
-                points={`0,-${H} ${W},0 0,${H} -${W},0`}
-                fill={colors.top}
-                stroke={colors.border}
-                strokeWidth="1.5"
-                filter={isDead ? 'url(#glow-rose)' : undefined}
-              />
-
-              {/* Biểu tượng trung tâm (Centered Icon) */}
-              <foreignObject x="-14" y="-20" width="28" height="28" className="pointer-events-none">
-                <div className="w-full h-full flex items-center justify-center">
-                  <IconComponent className={`w-5 h-5 ${isDead ? 'text-rose-400' : colors.text}`} />
-                </div>
-              </foreignObject>
-
-              {/* Tên thành phần (Node Title) */}
-              <text
-                x="0"
-                y={H + D + 16}
-                textAnchor="middle"
-                fill={isDarkMode ? '#e2e8f0' : '#1e293b'}
-                fontSize="11"
-                fontWeight="700"
-                fontFamily="Inter"
+            return (
+              <g
+                key={node.id}
+                transform={`translate(${pt.x}, ${pt.y})`}
+                className={`cursor-move ${isOverheated ? 'animate-overheat' : ''}`}
+                onPointerDown={(e) => handleNodePointerDown(e, node)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (didDragRef.current) return;
+                  if (isChaosMode) {
+                    onToggleChaosNode(node.id);
+                  } else {
+                    setSelectedNode(prev => (prev?.id === node.id ? null : node));
+                  }
+                }}
               >
-                {node.name}
-              </text>
-
-              {/* Mô tả phụ / Trạng thái */}
-              <text
-                x="0"
-                y={H + D + 30}
-                textAnchor="middle"
-                fill={isDead ? '#ef4444' : (isOverheated ? '#f97316' : '#64748b')}
-                fontSize="9"
-                fontFamily="JetBrains Mono"
-                fontWeight="600"
-              >
-                {isDead ? '● CRASHED' : (isOverheated ? '🔥 99% CPU' : node.desc)}
-              </text>
-
-              {/* Chaos Mode Target Crosshair Icon */}
-              {isChaosMode && (
-                <circle
-                  cx="0"
-                  cy="0"
-                  r="24"
-                  fill="none"
-                  stroke="#ef4444"
-                  strokeWidth="1.5"
-                  strokeDasharray="3 3"
-                  className="animate-spin"
-                  style={{ animationDuration: '6s' }}
+                {/* Left Extrusion Face */}
+                <polygon
+                  points={`-${W},0 0,${H} 0,${H + D} -${W},${D}`}
+                  fill={colors.left}
+                  stroke={isSelected ? '#ffffff' : colors.border}
+                  strokeWidth={isSelected ? '1.8' : '1'}
                 />
-              )}
-            </g>
-          );
-        })}
+                {/* Right Extrusion Face */}
+                <polygon
+                  points={`0,${H} ${W},0 ${W},${D} 0,${H + D}`}
+                  fill={colors.right}
+                  stroke={isSelected ? '#ffffff' : colors.border}
+                  strokeWidth={isSelected ? '1.8' : '1'}
+                />
+                {/* Top Face */}
+                <polygon
+                  points={`0,-${H} ${W},0 0,${H} -${W},0`}
+                  fill={colors.top}
+                  stroke={isSelected ? '#ffffff' : colors.border}
+                  strokeWidth={isSelected ? '2.2' : '1.5'}
+                  filter={isDead ? 'url(#glow-rose)' : undefined}
+                />
+
+                {/* Centered Icon */}
+                <foreignObject x="-14" y="-16" width="28" height="28" className="pointer-events-none">
+                  <div className="w-full h-full flex items-center justify-center">
+                    <IconComponent className={`w-5 h-5 ${colors.text}`} />
+                  </div>
+                </foreignObject>
+
+                {isChaosMode && (
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r="24"
+                    fill="none"
+                    stroke="#ef4444"
+                    strokeWidth="1.5"
+                    strokeDasharray="3 3"
+                    className="animate-spin"
+                    style={{ animationDuration: '6s' }}
+                  />
+                )}
+              </g>
+            );
+          })}
+
+          {/* LAYER 3 (FOREGROUND): All Node Labels & Traffic Badges rendered ON TOP — NEVER occluded by 3D blocks! */}
+          {positionedNodes.map(node => {
+            const pt = node.pt;
+            const isDead = chaosNodes[node.id] || node.status === 'dead';
+            const isOverheated = node.status === 'overheat';
+            const subText = isDead ? '● CRASHED' : (isOverheated ? '🔥 OVERLOAD' : node.desc);
+            const labelW = Math.max(108, Math.max(node.name.length, String(subText || '').length) * 6.4 + 18);
+
+            return (
+              <g key={`lbl-${node.id}`} transform={`translate(${pt.x}, ${pt.y + 68})`} className="pointer-events-none">
+                <rect
+                  x={-labelW / 2}
+                  y="-6"
+                  width={labelW}
+                  height="32"
+                  rx="7"
+                  fill={isDarkMode ? 'rgba(9, 14, 26, 0.86)' : 'rgba(255, 255, 255, 0.92)'}
+                  stroke={isDead ? 'rgba(239,68,68,0.6)' : 'rgba(148,163,184,0.22)'}
+                  strokeWidth="1"
+                />
+                <text
+                  x="0"
+                  y="7"
+                  textAnchor="middle"
+                  fill={isDarkMode ? '#f1f5f9' : '#0f172a'}
+                  fontSize="10.5"
+                  fontWeight="700"
+                  fontFamily="Inter, system-ui, sans-serif"
+                >
+                  {node.name}
+                </text>
+                <text
+                  x="0"
+                  y="20"
+                  textAnchor="middle"
+                  fill={isDead ? '#f87171' : (isOverheated ? '#fb923c' : '#94a3b8')}
+                  fontSize="9"
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fontWeight="600"
+                >
+                  {subText}
+                </text>
+              </g>
+            );
+          })}
+
+          {computedTraffic.map(t => {
+            if (!t.labelText) return null;
+            const pillW = Math.max(82, t.labelText.length * 5.9 + 18);
+            return (
+              <g key={`tlbl-${t.idx}`} transform={`translate(${t.midX}, ${t.midY - 6})`} className="pointer-events-none">
+                <rect
+                  x={-pillW / 2}
+                  y="-10"
+                  width={pillW}
+                  height="19"
+                  rx="9.5"
+                  fill={isDarkMode ? 'rgba(11, 18, 34, 0.94)' : '#ffffff'}
+                  stroke={t.isSevered ? '#ef4444' : (t.color || '#f59e0b')}
+                  strokeWidth="1.2"
+                />
+                <text
+                  x="0"
+                  y="3"
+                  textAnchor="middle"
+                  fill={t.isSevered ? '#fca5a5' : (isDarkMode ? '#f8fafc' : '#1e293b')}
+                  fontSize="9"
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fontWeight="700"
+                >
+                  {t.labelText}
+                </text>
+              </g>
+            );
+          })}
+        </g>
       </svg>
     </div>
   );
