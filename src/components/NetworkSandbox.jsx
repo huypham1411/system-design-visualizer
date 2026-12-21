@@ -19,6 +19,8 @@ export default function NetworkSandbox({ isDarkMode = true }) {
   const [cidr, setCidr] = useState(24);
   const [gateway, setGateway] = useState('192.168.1.1');
   const [dnsIp, setDnsIp] = useState('8.8.8.8');
+  const [targetDomain, setTargetDomain] = useState('api.example.com');
+  const [serverIp, setServerIp] = useState('93.184.216.34');
   const [showFormulas, setShowFormulas] = useState(true);
 
   const [faults, setFaults] = useState({
@@ -37,10 +39,13 @@ export default function NetworkSandbox({ isDarkMode = true }) {
 
   const primaryIpIssue = analysis.issues[0] || null;
 
+  const domainValid = /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/.test(targetDomain.trim());
+  const serverIpValid = /^((25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(25[0-5]|2[0-4]\d|[01]?\d\d?)$/.test(serverIp.trim());
+
   // Evaluate live end-to-end status
   let status = 'CONNECTED (200 OK)';
   let statusLevel = 'ok';
-  let diagnosis = `Client ${clientIp}/${cidr} (dải hợp lệ ${analysis.firstHost} – ${analysis.lastHost}) cùng subnet ${analysis.networkId}/${cidr} với Gateway ${gateway}. NAT -> DNS (${dnsIp}) -> Firewall :443 -> Web Server thông suốt!`;
+  let diagnosis = `Client ${clientIp}/${cidr} (dải hợp lệ ${analysis.firstHost} – ${analysis.lastHost}) cùng subnet ${analysis.networkId}/${cidr} với Gateway ${gateway}. DNS (${dnsIp}) phân giải ${targetDomain} -> ${serverIp} -> Firewall :443 -> Web Server thông suốt!`;
   let suggestedFix = null;
 
   if (primaryIpIssue) {
@@ -48,6 +53,16 @@ export default function NetworkSandbox({ isDarkMode = true }) {
     statusLevel = 'error';
     diagnosis = primaryIpIssue.detail;
     suggestedFix = primaryIpIssue.fix;
+  } else if (!domainValid) {
+    status = 'INVALID TARGET DOMAIN';
+    statusLevel = 'error';
+    diagnosis = `Tên miền "${targetDomain}" không đúng chuẩn DNS (ví dụ đúng: api.example.com, shop.mybrand.vn).`;
+    suggestedFix = 'Nhập tên miền có ít nhất 1 dấu chấm và không chứa khoảng trắng.';
+  } else if (!serverIpValid) {
+    status = 'INVALID SERVER IPv4';
+    statusLevel = 'error';
+    diagnosis = `Địa chỉ IP đích của Web Server ("${serverIp}") không phải IPv4 hợp lệ (4 octet từ 0–255).`;
+    suggestedFix = 'Nhập IPv4 hợp lệ cho Web Server (ví dụ 93.184.216.34).';
   } else if (faults.wanDown && !devices.backupRouter) {
     status = 'WAN DISCONNECTED';
     statusLevel = 'error';
@@ -157,12 +172,12 @@ export default function NetworkSandbox({ isDarkMode = true }) {
 
   nodes.push({
     id: 'web',
-    name: 'Web Server',
+    name: domainValid ? targetDomain : 'Web Server',
     type: 'app',
     x: 490,
     y: 130,
     status: statusLevel === 'error' ? 'idle' : 'active',
-    desc: '93.184.216.34:443'
+    desc: `${serverIp}:443`
   });
 
   // Build traffic links
@@ -197,7 +212,7 @@ export default function NetworkSandbox({ isDarkMode = true }) {
       traffic.push({
         from: activeRouterId,
         to: 'dns',
-        label: faults.dnsDown ? 'DNS Timeout' : 'UDP 53 Query',
+        label: faults.dnsDown ? 'DNS Timeout' : `A? ${targetDomain}`,
         active: true,
         color: faults.dnsDown ? '#ef4444' : '#facc15'
       });
@@ -240,6 +255,8 @@ export default function NetworkSandbox({ isDarkMode = true }) {
               setCidr(24);
               setGateway('192.168.1.1');
               setDnsIp('8.8.8.8');
+              setTargetDomain('api.example.com');
+              setServerIp('93.184.216.34');
               setFaults({ dnsDown: false, block443: false, wanDown: false });
               setDevices({ extraPc: true, l2Switch: true, backupRouter: false, dnsServer: true, firewall: true });
             }}
@@ -294,6 +311,29 @@ export default function NetworkSandbox({ isDarkMode = true }) {
                 value={dnsIp}
                 onChange={e => setDnsIp(e.target.value)}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-xs font-mono text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-1">Target Domain</label>
+              <input
+                value={targetDomain}
+                onChange={e => setTargetDomain(e.target.value)}
+                className={`w-full px-2.5 py-1.5 rounded-lg bg-[#090e1a] border text-xs font-mono text-white ${
+                  !domainValid ? 'border-rose-500/70' : 'border-slate-700'
+                }`}
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-1">Web Server IP</label>
+              <input
+                value={serverIp}
+                onChange={e => setServerIp(e.target.value)}
+                className={`w-full px-2.5 py-1.5 rounded-lg bg-[#090e1a] border text-xs font-mono text-white ${
+                  !serverIpValid ? 'border-rose-500/70' : 'border-slate-700'
+                }`}
               />
             </div>
           </div>

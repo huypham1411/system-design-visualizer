@@ -15,20 +15,26 @@ export default function AiSandbox({ isDarkMode = true }) {
     visualCritic: false
   });
 
+  const [modelName, setModelName] = useState('my-llm-70b.internal');
+  const [modelParamsB, setModelParamsB] = useState(70); // 7 | 70 | 405
+  const [quant, setQuant] = useState('fp8'); // 'fp16' | 'fp8' | 'int4'
+  const [gpuCount, setGpuCount] = useState(2); // 1 | 2 | 4 | 8 H100 (80GB each)
   const [contextK, setContextK] = useState(32); // 4K -> 128K tokens
   const [concurrency, setConcurrency] = useState(40); // concurrent requests
   const [showNotes, setShowNotes] = useState(true);
 
   const toggle = (k) => setModules(prev => ({ ...prev, [k]: !prev[k] }));
 
-  // Realistic inference metrics calculation
-  const baseWeightGb = modules.moeSparse ? 42 : 70; // FP8 weights
-  const kvPerReqGb = (contextK / 32) * (modules.kvCache ? 0.45 : 1.35);
+  // Realistic inference metrics calculation based on Params, Quantization & GPU Cluster
+  const bytesPerParam = quant === 'fp16' ? 2.0 : quant === 'fp8' ? 1.0 : 0.55;
+  const totalVramBudget = gpuCount * 80; // H100 80GB HBM3 each
+  const baseWeightGb = Math.round(modelParamsB * bytesPerParam * (modules.moeSparse ? 0.85 : 1.0));
+  const kvPerReqGb = (contextK / 32) * (modelParamsB / 70) * (modules.kvCache ? 0.45 : 1.35);
   const vramGb = Math.round(baseWeightGb + concurrency * kvPerReqGb * (modules.visionEncoder ? 1.15 : 1.0));
-  const isOom = vramGb > 160; // 2x H100 80GB = 160GB budget
+  const isOom = vramGb > totalVramBudget;
 
-  let ttftMs = Math.round(85 + contextK * (modules.moeSparse ? 2.4 : 4.8) + (modules.ragVectorDb ? 28 : 0) + (modules.visionEncoder ? 45 : 0));
-  let tokPerSec = Math.round((modules.kvCache ? 88 : 16) * (modules.moeSparse ? 1.35 : 0.85) / (1 + concurrency / 180));
+  let ttftMs = Math.round((60 + contextK * (modelParamsB / 70) * (modules.moeSparse ? 2.2 : 4.6)) / Math.sqrt(gpuCount) + (modules.ragVectorDb ? 28 : 0) + (modules.visionEncoder ? 45 : 0));
+  let tokPerSec = Math.round((modules.kvCache ? 88 : 16) * (70 / Math.max(14, modelParamsB)) * (quant === 'int4' ? 1.35 : quant === 'fp8' ? 1.15 : 0.85) * Math.sqrt(gpuCount) * (modules.moeSparse ? 1.3 : 0.85) / (1 + concurrency / 180));
   if (isOom) {
     ttftMs += 1400;
     tokPerSec = Math.max(4, Math.round(tokPerSec * 0.25));
@@ -42,7 +48,7 @@ export default function AiSandbox({ isDarkMode = true }) {
         : 'HIGH (No Grounding)';
 
   const status = isOom
-    ? 'GPU VRAM OOM (>160GB)'
+    ? `GPU VRAM OOM (>${totalVramBudget}GB)`
     : !modules.kvCache
       ? 'SLOW DECODE (NO KV CACHE)'
       : 'OPTIMAL INFERENCE';
@@ -69,21 +75,21 @@ export default function AiSandbox({ isDarkMode = true }) {
     },
     {
       id: 'attn',
-      name: modules.moeSparse ? 'Transformer + MoE' : 'Dense Transformer',
+      name: modelName || `${modelParamsB}B ${quant.toUpperCase()}`,
       type: 'attention',
       x: 280,
       y: 170,
       status: isOom ? 'overheat' : 'busy',
-      desc: modules.moeSparse ? 'Sparse Top-2 Experts' : 'Full Dense FFN'
+      desc: `${modelParamsB}B · ${quant.toUpperCase()}${modules.moeSparse ? ' MoE' : ''}`
     },
     {
       id: 'gpu',
-      name: '2x H100 GPU Cluster',
+      name: `${gpuCount}x H100 (${gpuCount > 1 ? 'NVLink' : 'Single'})`,
       type: 'gpu',
       x: 420,
       y: 230,
       status: isOom ? 'overheat' : 'active',
-      desc: `${vramGb} / 160 GB VRAM`
+      desc: `${vramGb} / ${totalVramBudget} GB VRAM`
     }
   ];
 
@@ -151,8 +157,57 @@ export default function AiSandbox({ isDarkMode = true }) {
           Custom Kiến Trúc AI / LLM
         </h3>
 
-        {/* Context & Concurrency Sliders */}
-        <div className="space-y-3 p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+        {/* Model Endpoint, Size, Quantization & GPU Cluster Config */}
+        <div className="space-y-2.5 p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+          <div>
+            <label className="text-[10px] text-slate-400 block mb-1">Model Endpoint / Domain</label>
+            <input
+              value={modelName}
+              onChange={e => setModelName(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-xs font-mono text-white"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-1">Params</label>
+              <select
+                value={modelParamsB}
+                onChange={e => setModelParamsB(Number(e.target.value))}
+                className="w-full px-1.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-[11px] font-mono text-white"
+              >
+                <option value={7}>7B (Lite)</option>
+                <option value={70}>70B (Pro)</option>
+                <option value={405}>405B (Ultra)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-1">Quant</label>
+              <select
+                value={quant}
+                onChange={e => setQuant(e.target.value)}
+                className="w-full px-1.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-[11px] font-mono text-white"
+              >
+                <option value="fp16">FP16</option>
+                <option value="fp8">FP8</option>
+                <option value="int4">INT4</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-1">H100 GPUs</label>
+              <select
+                value={gpuCount}
+                onChange={e => setGpuCount(Number(e.target.value))}
+                className="w-full px-1.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-[11px] font-mono text-white"
+              >
+                <option value={1}>1x (80GB)</option>
+                <option value={2}>2x (160GB)</option>
+                <option value={4}>4x (320GB)</option>
+                <option value={8}>8x (640GB)</option>
+              </select>
+            </div>
+          </div>
+
           <div>
             <div className="flex justify-between text-xs font-mono mb-1">
               <span className="text-slate-400">Context Window</span>
@@ -235,7 +290,7 @@ export default function AiSandbox({ isDarkMode = true }) {
           metrics={{
             ttft: `${ttftMs}ms`,
             decode: `${tokPerSec} tok/s`,
-            vram: `${vramGb}/160GB`,
+            vram: `${vramGb}/${totalVramBudget}GB`,
             hallucination: hallucinationRisk
           }}
           isDarkMode={isDarkMode}
@@ -258,7 +313,7 @@ export default function AiSandbox({ isDarkMode = true }) {
             <div className="text-xs font-mono font-bold uppercase tracking-wider">{status}</div>
             <p className="text-xs leading-relaxed opacity-95">
               {isOom
-                ? `Cụm 2x H100 (160GB VRAM) bị tràn bộ nhớ (${vramGb}GB) do Context ${contextK}K × ${concurrency} users đồng thời! Hãy bật MoE Sparse hoặc giảm Context/Concurrency.`
+                ? `Cụm ${gpuCount}x H100 (${totalVramBudget}GB VRAM) bị tràn bộ nhớ (${vramGb}GB) cho model ${modelParamsB}B (${quant.toUpperCase()}) với Context ${contextK}K × ${concurrency} users! Hãy tăng số GPU, chuyển sang FP8/INT4 hoặc giảm Context/Concurrency.`
                 : !modules.kvCache
                   ? 'Đang tắt KV Cache: mỗi chữ sinh ra phải tính lại toàn bộ ma trận Attention từ đầu khiến tốc độ tụt còn ~16 tok/s.'
                   : `Hệ thống AI đạt trạng thái tối ưu: TTFT ${ttftMs}ms, tốc độ sinh ${tokPerSec} tok/s, mức độ tin cậy ${hallucinationRisk}.`}
