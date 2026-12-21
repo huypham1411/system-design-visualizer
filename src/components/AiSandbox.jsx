@@ -1,0 +1,270 @@
+import React, { useState } from 'react';
+import {
+  Brain, Cpu, Database, Bot, Zap, Sliders,
+  AlertTriangle, CheckCircle2, Sparkles
+} from 'lucide-react';
+import IsometricCanvas from './IsometricCanvas';
+
+export default function AiSandbox({ isDarkMode = true }) {
+  const [modules, setModules] = useState({
+    visionEncoder: true,
+    kvCache: true,
+    moeSparse: true,
+    ragVectorDb: true,
+    mcpTools: true,
+    visualCritic: false
+  });
+
+  const [contextK, setContextK] = useState(32); // 4K -> 128K tokens
+  const [concurrency, setConcurrency] = useState(40); // concurrent requests
+
+  const toggle = (k) => setModules(prev => ({ ...prev, [k]: !prev[k] }));
+
+  // Realistic inference metrics calculation
+  const baseWeightGb = modules.moeSparse ? 42 : 70; // FP8 weights
+  const kvPerReqGb = (contextK / 32) * (modules.kvCache ? 0.45 : 1.35);
+  const vramGb = Math.round(baseWeightGb + concurrency * kvPerReqGb * (modules.visionEncoder ? 1.15 : 1.0));
+  const isOom = vramGb > 160; // 2x H100 80GB = 160GB budget
+
+  let ttftMs = Math.round(85 + contextK * (modules.moeSparse ? 2.4 : 4.8) + (modules.ragVectorDb ? 28 : 0) + (modules.visionEncoder ? 45 : 0));
+  let tokPerSec = Math.round((modules.kvCache ? 88 : 16) * (modules.moeSparse ? 1.35 : 0.85) / (1 + concurrency / 180));
+  if (isOom) {
+    ttftMs += 1400;
+    tokPerSec = Math.max(4, Math.round(tokPerSec * 0.25));
+  }
+
+  const hallucinationRisk =
+    modules.ragVectorDb && modules.visualCritic
+      ? 'VERY LOW'
+      : modules.ragVectorDb || modules.mcpTools
+        ? 'LOW'
+        : 'HIGH (No Grounding)';
+
+  const status = isOom
+    ? 'GPU VRAM OOM (>160GB)'
+    : !modules.kvCache
+      ? 'SLOW DECODE (NO KV CACHE)'
+      : 'OPTIMAL INFERENCE';
+
+  // Build Isometric nodes
+  const nodes = [
+    {
+      id: 'input',
+      name: modules.visionEncoder ? 'Text + Vision Input' : 'Text Prompt',
+      type: 'client',
+      x: 0,
+      y: 190,
+      status: 'active',
+      desc: `${contextK}K ctx · ${concurrency} users`
+    },
+    {
+      id: 'tok',
+      name: modules.visionEncoder ? 'Multimodal ViT + BPE' : 'BPE Tokenizer',
+      type: 'tokenizer',
+      x: 130,
+      y: 190,
+      status: 'active',
+      desc: modules.visionEncoder ? 'Text + 16x16 Patches' : 'Token IDs -> Vectors'
+    },
+    {
+      id: 'attn',
+      name: modules.moeSparse ? 'Transformer + MoE' : 'Dense Transformer',
+      type: 'attention',
+      x: 280,
+      y: 170,
+      status: isOom ? 'overheat' : 'busy',
+      desc: modules.moeSparse ? 'Sparse Top-2 Experts' : 'Full Dense FFN'
+    },
+    {
+      id: 'gpu',
+      name: '2x H100 GPU Cluster',
+      type: 'gpu',
+      x: 420,
+      y: 230,
+      status: isOom ? 'overheat' : 'active',
+      desc: `${vramGb} / 160 GB VRAM`
+    }
+  ];
+
+  if (modules.kvCache) {
+    nodes.push({
+      id: 'kv',
+      name: 'KV Cache (Paged)',
+      type: 'cache',
+      x: 270,
+      y: 55,
+      status: 'active',
+      desc: `${tokPerSec} tok/s Decode`
+    });
+  }
+
+  if (modules.ragVectorDb) {
+    nodes.push({
+      id: 'vdb',
+      name: 'RAG Vector DB',
+      type: 'vectordb',
+      x: 140,
+      y: 70,
+      status: 'active',
+      desc: 'Hybrid Search + Rerank'
+    });
+  }
+
+  if (modules.mcpTools) {
+    nodes.push({
+      id: 'mcp',
+      name: 'MCP Tool Router',
+      type: 'agent',
+      x: 430,
+      y: 100,
+      status: 'active',
+      desc: 'Browser / Git / Blender'
+    });
+  }
+
+  const traffic = [
+    { from: 'input', to: 'tok', label: `${contextK}K Tokens`, active: true, color: '#38bdf8' },
+    { from: 'tok', to: 'attn', label: 'Embeddings', active: true, color: '#818cf8' },
+    { from: 'attn', to: 'gpu', label: isOom ? 'VRAM OVERFLOW!' : `${tokPerSec} tok/s`, active: true, color: isOom ? '#ef4444' : '#14b8a6' }
+  ];
+
+  if (modules.ragVectorDb) {
+    traffic.push({ from: 'tok', to: 'vdb', label: 'Retrieve Top-K', active: true, color: '#d946ef' });
+    traffic.push({ from: 'vdb', to: 'attn', label: 'Grounded Context', active: true, color: '#10b981' });
+  }
+  if (modules.kvCache) {
+    traffic.push({ from: 'kv', to: 'attn', label: 'Reuse K,V Cache', active: true, color: '#f59e0b' });
+  }
+  if (modules.mcpTools) {
+    traffic.push({ from: 'attn', to: 'mcp', label: modules.visualCritic ? 'MCP + Visual Critic' : 'Tool Calls', active: true, color: '#22d3ee' });
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Left Controls */}
+      <div className={`p-5 rounded-2xl border space-y-5 ${
+        isDarkMode ? 'bg-[#121722] border-[#1f293d]' : 'bg-white border-slate-200 shadow-sm'
+      }`}>
+        <h3 className="font-bold text-sm text-white flex items-center gap-2">
+          <Brain className="w-4 h-4 text-indigo-400" />
+          Custom Kiến Trúc AI / LLM
+        </h3>
+
+        {/* Context & Concurrency Sliders */}
+        <div className="space-y-3 p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+          <div>
+            <div className="flex justify-between text-xs font-mono mb-1">
+              <span className="text-slate-400">Context Window</span>
+              <span className="text-indigo-300 font-bold">{contextK}K tokens</span>
+            </div>
+            <input
+              type="range"
+              min="4"
+              max="128"
+              step="4"
+              value={contextK}
+              onChange={e => setContextK(Number(e.target.value))}
+              className="w-full accent-indigo-400"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs font-mono mb-1">
+              <span className="text-slate-400">Concurrent Users</span>
+              <span className="text-cyan-300 font-bold">{concurrency} reqs</span>
+            </div>
+            <input
+              type="range"
+              min="10"
+              max="260"
+              step="10"
+              value={concurrency}
+              onChange={e => setConcurrency(Number(e.target.value))}
+              className="w-full accent-cyan-400"
+            />
+          </div>
+        </div>
+
+        {/* Toggle AI Layers */}
+        <div className="space-y-2">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-indigo-400 font-bold">
+            Bật / Tắt các tầng của Model & Agent
+          </p>
+          {[
+            { k: 'visionEncoder', label: 'Multimodal Vision (ViT)', desc: 'Đọc ảnh/video patches', icon: Sparkles },
+            { k: 'kvCache', label: 'KV Cache (PagedAttention)', desc: 'Tăng 5x tốc độ sinh chữ', icon: Zap },
+            { k: 'moeSparse', label: 'MoE Sparse Routing', desc: 'Giảm VRAM & tăng TTFT', icon: Cpu },
+            { k: 'ragVectorDb', label: 'RAG Vector Database', desc: 'Giảm ảo giác (Hallucination)', icon: Database },
+            { k: 'mcpTools', label: 'MCP Tool Router', desc: 'Nối Browser / Git / Blender', icon: Bot },
+            { k: 'visualCritic', label: 'Visual Critic Loop', desc: 'Tự chụp ảnh & sửa UI/3D', icon: Sliders }
+          ].map(item => {
+            const Icon = item.icon;
+            const on = modules[item.k];
+            return (
+              <button
+                key={item.k}
+                onClick={() => toggle(item.k)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left transition ${
+                  on
+                    ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-100'
+                    : 'bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Icon className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold">{item.label}</div>
+                    <div className="text-[10px] text-slate-400">{item.desc}</div>
+                  </div>
+                </div>
+                <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${on ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-500'}`}>
+                  {on ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Right Canvas + Live AI Telemetry */}
+      <div className="lg:col-span-2 space-y-4">
+        <IsometricCanvas
+          nodes={nodes}
+          traffic={traffic}
+          metrics={{
+            ttft: `${ttftMs}ms`,
+            decode: `${tokPerSec} tok/s`,
+            vram: `${vramGb}/160GB`,
+            hallucination: hallucinationRisk
+          }}
+          isDarkMode={isDarkMode}
+          heroVisual="/visuals/hero-ai-transformer.jpg"
+        />
+
+        <div className={`p-4 rounded-2xl border flex items-start gap-3 ${
+          isOom
+            ? 'bg-rose-500/10 border-rose-500/40 text-rose-200'
+            : !modules.kvCache
+              ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
+              : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-200'
+        }`}>
+          {isOom || !modules.kvCache ? (
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          ) : (
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-1">
+            <div className="text-xs font-mono font-bold uppercase tracking-wider">{status}</div>
+            <p className="text-xs leading-relaxed opacity-95">
+              {isOom
+                ? `Cụm 2x H100 (160GB VRAM) bị tràn bộ nhớ (${vramGb}GB) do Context ${contextK}K × ${concurrency} users đồng thời! Hãy bật MoE Sparse hoặc giảm Context/Concurrency.`
+                : !modules.kvCache
+                  ? 'Đang tắt KV Cache: mỗi chữ sinh ra phải tính lại toàn bộ ma trận Attention từ đầu khiến tốc độ tụt còn ~16 tok/s.'
+                  : `Hệ thống AI đạt trạng thái tối ưu: TTFT ${ttftMs}ms, tốc độ sinh ${tokPerSec} tok/s, mức độ tin cậy ${hallucinationRisk}.`}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

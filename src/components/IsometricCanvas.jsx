@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { 
   Server, Database, HardDrive, Cpu, Shield, Globe, 
   Layers, MessageSquare, Cloud, Activity, AlertTriangle, 
-  Zap, CheckCircle2, XCircle, RotateCcw, ZoomIn, ZoomOut, Sliders
+  Zap, CheckCircle2, XCircle, RotateCcw, ZoomIn, ZoomOut, Sliders,
+  Network, Wifi, ShieldAlert, Brain, Sparkles, Boxes, Bot
 } from 'lucide-react';
 
 /**
@@ -29,7 +30,8 @@ export default function IsometricCanvas({
   isChaosMode = false,
   chaosNodes = {},
   onToggleChaosNode = () => {},
-  isDarkMode = true 
+  isDarkMode = true,
+  heroVisual = null
 }) {
   const [zoom, setZoom] = useState(1);
   const [selectedNode, setSelectedNode] = useState(null);
@@ -47,6 +49,14 @@ export default function IsometricCanvas({
       case 'service': return Cpu;
       case 'auth': return Shield;
       case 'control-plane': return Sliders;
+      case 'router': return Wifi;
+      case 'switch': return Network;
+      case 'firewall': return ShieldAlert;
+      case 'tokenizer': return Boxes;
+      case 'attention': return Brain;
+      case 'gpu': return Cpu;
+      case 'vectordb': return Database;
+      case 'agent': return Bot;
       default: return HardDrive;
     }
   };
@@ -121,6 +131,56 @@ export default function IsometricCanvas({
           border: '#06b6d4',
           text: '#22d3ee'
         };
+      case 'router':
+      case 'switch':
+        return {
+          top: isDarkMode ? '#1e1638' : '#ede9fe',
+          left: isDarkMode ? '#151029' : '#ddd6fe',
+          right: isDarkMode ? '#0e0a1c' : '#c4b5fd',
+          border: '#a855f7',
+          text: '#c084fc'
+        };
+      case 'firewall':
+        return {
+          top: isDarkMode ? '#2f1512' : '#ffedd5',
+          left: isDarkMode ? '#210e0c' : '#fed7aa',
+          right: isDarkMode ? '#160908' : '#fdba74',
+          border: '#f97316',
+          text: '#fb923c'
+        };
+      case 'tokenizer':
+      case 'attention':
+        return {
+          top: isDarkMode ? '#161b3a' : '#e0e7ff',
+          left: isDarkMode ? '#0f132b' : '#c7d2fe',
+          right: isDarkMode ? '#090c1d' : '#a5b4fc',
+          border: '#818cf8',
+          text: '#a5b4fc'
+        };
+      case 'gpu':
+        return {
+          top: isDarkMode ? '#102a2a' : '#ccfbf1',
+          left: isDarkMode ? '#0b1e1e' : '#99f6e4',
+          right: isDarkMode ? '#071414' : '#5eead4',
+          border: '#14b8a6',
+          text: '#2dd4bf'
+        };
+      case 'vectordb':
+        return {
+          top: isDarkMode ? '#1f1636' : '#fae8ff',
+          left: isDarkMode ? '#160f26' : '#f5d0fe',
+          right: isDarkMode ? '#0f0a1a' : '#f0abfc',
+          border: '#d946ef',
+          text: '#e879f9'
+        };
+      case 'agent':
+        return {
+          top: isDarkMode ? '#0d2638' : '#e0f2fe',
+          left: isDarkMode ? '#091b29' : '#bae6fd',
+          right: isDarkMode ? '#05121c' : '#7dd3fc',
+          border: '#38bdf8',
+          text: '#7dd3fc'
+        };
       default:
         return {
           top: isDarkMode ? '#1a2333' : '#f1f5f9',
@@ -138,6 +198,13 @@ export default function IsometricCanvas({
         ? 'bg-[#0d121d] border-[#1e293b] bg-isometric-grid-dark' 
         : 'bg-[#faf8f5] border-[#e2e8f0] bg-isometric-grid-light'
     }`}>
+      {/* Subtle Nano Banana Atmospheric Backdrop */}
+      {heroVisual && isDarkMode && (
+        <div
+          className="absolute inset-0 pointer-events-none opacity-[0.14] bg-cover bg-center mix-blend-screen"
+          style={{ backgroundImage: `url(${heroVisual})` }}
+        />
+      )}
       {/* Top HUD: Real-time Metric Indicators */}
       <div className="absolute top-4 left-4 right-36 z-20 flex flex-wrap gap-2 pointer-events-none">
         {Object.entries(metrics).map(([key, val]) => (

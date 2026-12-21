@@ -1,7 +1,9 @@
 import { MODULES, LESSONS } from '../src/data/lessons.js';
 
 const VALID_NODE_TYPES = new Set([
-  'client', 'dns', 'lb', 'app', 'cache', 'db', 'queue', 'service', 'auth', 'control-plane'
+  'client', 'dns', 'lb', 'app', 'cache', 'db', 'queue', 'service', 'auth', 'control-plane',
+  'router', 'switch', 'firewall',
+  'tokenizer', 'attention', 'gpu', 'vectordb', 'agent'
 ]);
 
 function toIso(x, y) {

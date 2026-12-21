@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Play, Pause, Sliders, Zap, Database, Server, Layers, 
-  ShieldCheck, AlertTriangle, ArrowRight, RefreshCw, Cpu, Shield
+  ShieldCheck, AlertTriangle, ArrowRight, RefreshCw, Cpu, Shield,
+  Network, Brain
 } from 'lucide-react';
 import IsometricCanvas from './IsometricCanvas';
+import NetworkSandbox from './NetworkSandbox';
+import AiSandbox from './AiSandbox';
 
 /**
  * 🛠️ INTERACTIVE DESIGN LAB & TRAFFIC STRESS SIMULATOR
@@ -12,7 +15,13 @@ import IsometricCanvas from './IsometricCanvas';
  * lưu lượng từ 1,000 QPS đến 200,000 QPS để tận mắt quan sát cách hệ thống
  * chống đỡ hoặc bị sập khi thiếu Cache / Read Replicas!
  */
-export default function DesignLab({ isDarkMode = true }) {
+export default function DesignLab({ isDarkMode = true, initialMode = 'scale' }) {
+  const [labMode, setLabMode] = useState(initialMode); // 'scale' | 'network' | 'ai'
+
+  useEffect(() => {
+    if (initialMode) setLabMode(initialMode);
+  }, [initialMode]);
+
   // Trạng thái bật/tắt các thành phần kiến trúc
   const [preset, setPreset] = useState('standard'); // 'standard' | 'atlassian'
   const [enabledComponents, setEnabledComponents] = useState({
@@ -245,6 +254,37 @@ export default function DesignLab({ isDarkMode = true }) {
 
   return (
     <div className="space-y-6">
+      {/* 0. Context-Aware Sandbox Mode Switcher */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-slate-900/70 border border-slate-800 w-fit">
+        {[
+          { id: 'scale', label: 'Web Scale & Cloud (QPS)', icon: Layers },
+          { id: 'network', label: 'Mạng & Chia IP / Subnet', icon: Network },
+          { id: 'ai', label: 'Kiến Trúc AI / LLM & MCP', icon: Brain }
+        ].map(tab => {
+          const Icon = tab.icon;
+          const active = labMode === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setLabMode(tab.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold flex items-center gap-2 transition ${
+                active
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {labMode === 'network' && <NetworkSandbox isDarkMode={isDarkMode} />}
+      {labMode === 'ai' && <AiSandbox isDarkMode={isDarkMode} />}
+
+      {labMode === 'scale' && (
+      <div className="space-y-6">
       {/* 1. Header & Live Health Status Bar */}
       <div className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-4 backdrop-blur-md ${
         health.isDbCrashed 
@@ -406,6 +446,8 @@ export default function DesignLab({ isDarkMode = true }) {
           </div>
         </div>
       </div>
+      </div>
+      )}
     </div>
   );
 }

@@ -30,6 +30,22 @@ export const MODULES = [
     icon: 'Globe',
     badge: '5 Flagship Systems',
     lessons: ['url-shortener-bitly', 'chat-system-whatsapp', 'flash-sale-shopee', 'twitter-news-feed', 'atlassian-cloud-architecture']
+  },
+  {
+    id: 'networking',
+    title: 'Module 05: Computer Networking',
+    subtitle: 'Nhập môn Mạng máy tính, Subnetting, NAT, DNS & Firewall',
+    icon: 'Network',
+    badge: '2 Interactive Labs',
+    lessons: ['lan-subnet-nat', 'dns-tcp-firewall']
+  },
+  {
+    id: 'ai-architecture',
+    title: 'Module 06: AI & LLM Architecture',
+    subtitle: 'Bên trong Transformer, KV Cache, RAG, MCP & Agent Loop',
+    icon: 'Brain',
+    badge: '2 Flagship AI',
+    lessons: ['llm-transformer-internals', 'multimodal-agent-rag-mcp']
   }
 ];
 
@@ -547,6 +563,290 @@ export const LESSONS = {
           { from: 'client', to: 'envoyB', label: 'Failover Traffic (100%)', active: true, color: '#10b981' },
           { from: 'envoyB', to: 'services', label: 'ASAP Verified Route', active: true, color: '#06b6d4' },
           { from: 'sovereign', to: 'envoyB', label: 'xDS Config Healthy', active: true, color: '#22d3ee', plane: 'control' }
+        ]
+      }
+    ]
+  },
+
+  'lan-subnet-nat': {
+    id: 'lan-subnet-nat',
+    moduleId: 'networking',
+    title: 'LAN, Subnetting & NAT Routing',
+    subtitle: 'Cách chia mạng con CIDR (/24, /26), ARP tầng 2 và Router NAT ra Internet',
+    difficulty: 'BEGINNER',
+    readTime: '7 min',
+    tags: ['IPv4', 'Subnet', 'CIDR', 'ARP', 'NAT', 'Router'],
+    sandboxMode: 'network',
+    heroVisual: '/visuals/hero-network-topology.png',
+    steps: [
+      {
+        step: 1,
+        title: 'Phân vùng LAN & Kiểm tra Subnet Mask (/24)',
+        badge: 'L2 / L3 SUBNET',
+        metrics: { networkId: '192.168.1.0/24', usableHosts: '254 IPs', broadcast: '192.168.1.255', gateway: '192.168.1.1' },
+        explanation: 'Hai máy cùng mạng LAN (192.168.1.10 và 192.168.1.11 với Mask 255.255.255.0) thực hiện phép toán bit AND giữa IP và Mask để biết chúng có cùng Network ID hay không trước khi gửi gói tin qua L2 Switch.',
+        whatChanged: [
+          { type: 'add', text: 'PC-A (192.168.1.10/24) tính Network ID = 192.168.1.0' },
+          { type: 'info', text: 'Cùng subnet -> Gửi trực tiếp qua L2 Switch bằng địa chỉ MAC (không cần qua Router)' }
+        ],
+        proTip: 'Nếu bạn đổi Subnet Mask sang /26 (255.255.255.192), mạng bị chia thành 4 subnet nhỏ (mỗi subnet chỉ còn 62 host usable: .1-.62, .65-.126...). Bạn có thể thử chia IP ngay trong tab Design Lab -> Networking!',
+        nodes: [
+          { id: 'pc1', name: 'Client PC-A', type: 'client', x: 0, y: 180, status: 'active', desc: '192.168.1.10 /24' },
+          { id: 'pc2', name: 'Client PC-B', type: 'client', x: 120, y: 300, status: 'active', desc: '192.168.1.11 /24' },
+          { id: 'sw', name: 'L2 Switch', type: 'switch', x: 160, y: 160, status: 'busy', desc: 'MAC Address Table' },
+          { id: 'router', name: 'Router / NAT', type: 'router', x: 300, y: 120, status: 'idle', desc: 'GW: 192.168.1.1' }
+        ],
+        traffic: [
+          { from: 'pc1', to: 'sw', label: 'ARP: Who has .11?', active: true, color: '#38bdf8' },
+          { from: 'sw', to: 'pc2', label: 'L2 Frame (MAC)', active: true, color: '#38bdf8' }
+        ]
+      },
+      {
+        step: 2,
+        title: 'Gửi gói ra ngoài LAN -> Chuyển lên Default Gateway',
+        badge: 'DEFAULT GATEWAY',
+        metrics: { srcIp: '192.168.1.10', dstIp: '93.184.216.34', nextHop: '192.168.1.1', layer: 'L3 Routing' },
+        explanation: 'Khi địa chỉ đích (93.184.216.34) nằm khác Subnet, hệ điều hành tra bảng định tuyến (Routing Table) và đẩy gói tin tới Default Gateway (192.168.1.1) — chính là cổng LAN của Router.',
+        whatChanged: [
+          { type: 'add', text: 'So sánh Subnet: 93.184.216.34 != 192.168.1.0/24' },
+          { type: 'update', text: 'Đóng gói Ethernet Frame với đích MAC là của Router Gateway' }
+        ],
+        proTip: 'Lỗi quản trị mạng phổ biến nhất: đặt IP Client khác Subnet với Gateway (vd Client 192.168.5.10/24 nhưng Gateway 192.168.1.1) sẽ làm ARP chết ngay lập tức và mất mạng toàn bộ!',
+        nodes: [
+          { id: 'pc1', name: 'Client PC-A', type: 'client', x: 0, y: 180, status: 'active', desc: '192.168.1.10 /24' },
+          { id: 'sw', name: 'L2 Switch', type: 'switch', x: 150, y: 180, status: 'active', desc: 'Forward to Router Port' },
+          { id: 'router', name: 'Router / NAT', type: 'router', x: 300, y: 160, status: 'busy', desc: 'LAN: 192.168.1.1' },
+          { id: 'web', name: 'Internet Server', type: 'app', x: 420, y: 80, status: 'idle', desc: '93.184.216.34' }
+        ],
+        traffic: [
+          { from: 'pc1', to: 'sw', label: 'IP Dst: 93.184.216.34', active: true, color: '#a855f7' },
+          { from: 'sw', to: 'router', label: 'Next-Hop: 192.168.1.1', active: true, color: '#a855f7' }
+        ]
+      },
+      {
+        step: 3,
+        title: 'Router thực hiện NAT (Private IP -> Public IP)',
+        badge: 'NAT / PAT',
+        metrics: { private: '192.168.1.10:51420', public: '203.0.113.5:51420', natTable: '1 Active Entry', ttl: '63' },
+        explanation: 'Private IP (192.168.x.x) không thể định tuyến ngoài Internet. Router thay địa chỉ nguồn thành Public IP (203.0.113.5) và lưu cặp ánh xạ Port vào bảng NAT để biết trả gói phản hồi về đúng máy nào.',
+        whatChanged: [
+          { type: 'add', text: 'Ghi bảng NAT: 192.168.1.10:51420 <-> 203.0.113.5:51420' },
+          { type: 'update', text: 'Giảm TTL (64 -> 63) và đẩy gói tin ra cổng WAN' }
+        ],
+        proTip: 'Nhờ PAT (Port Address Translation), hàng trăm thiết bị trong nhà bạn dùng chung duy nhất 1 Public IPv4 của nhà mạng mà không bị lẫn dữ liệu nhờ phân biệt theo số Port nguồn!',
+        nodes: [
+          { id: 'pc1', name: 'Client PC-A', type: 'client', x: 0, y: 180, status: 'done', desc: '192.168.1.10:51420' },
+          { id: 'router', name: 'Router / NAT', type: 'router', x: 180, y: 160, status: 'busy', desc: 'WAN: 203.0.113.5' },
+          { id: 'fw', name: 'Edge Firewall', type: 'firewall', x: 310, y: 120, status: 'active', desc: 'Stateful Inspection' },
+          { id: 'web', name: 'Web Server', type: 'app', x: 430, y: 80, status: 'active', desc: '93.184.216.34:443' }
+        ],
+        traffic: [
+          { from: 'pc1', to: 'router', label: 'Private: 192.168.1.10', active: true, color: '#a855f7' },
+          { from: 'router', to: 'fw', label: 'NAT: 203.0.113.5', active: true, color: '#f97316' },
+          { from: 'fw', to: 'web', label: 'HTTPS :443', active: true, color: '#10b981' }
+        ]
+      }
+    ]
+  },
+
+  'dns-tcp-firewall': {
+    id: 'dns-tcp-firewall',
+    moduleId: 'networking',
+    title: 'DNS Hierarchy, TCP Handshake & Firewall',
+    subtitle: 'Từ tên miền đến IP thật, bắt tay 3 bước TCP và kiểm duyệt cổng tại Firewall',
+    difficulty: 'INTERMEDIATE',
+    readTime: '8 min',
+    tags: ['DNS', 'Root/TLD', 'TCP SYN', 'Firewall', 'Port 443'],
+    sandboxMode: 'network',
+    heroVisual: '/visuals/hero-network-topology.png',
+    steps: [
+      {
+        step: 1,
+        title: 'Phân giải DNS phân cấp (Recursive -> Root -> TLD -> Auth)',
+        badge: 'DNS RESOLUTION',
+        metrics: { protocol: 'UDP 53', cacheTtl: '300s', rtt: '42ms', record: 'A Record' },
+        explanation: 'Khi Cache Miss, DNS Resolver (8.8.8.8) thay mặt máy bạn hỏi lần lượt Root Server (.) -> TLD Server (.com) -> Authoritative DNS để lấy đúng địa chỉ IPv4 của tên miền.',
+        whatChanged: [
+          { type: 'add', text: 'Client gửi truy vấn UDP Port 53 tới DNS Resolver' },
+          { type: 'update', text: 'Authoritative DNS trả về bản ghi A: api.example.com -> 93.184.216.34' }
+        ],
+        proTip: 'DNS chủ yếu dùng UDP 53 vì gọn nhẹ (không cần bắt tay TCP), nhưng sẽ tự chuyển sang TCP 53 khi gói phản hồi lớn (DNSSEC / Zone Transfer).',
+        nodes: [
+          { id: 'client', name: 'Client PC', type: 'client', x: 0, y: 200, status: 'active', desc: '192.168.1.10' },
+          { id: 'router', name: 'Router / NAT', type: 'router', x: 140, y: 200, status: 'active', desc: 'NAT -> 203.0.113.5' },
+          { id: 'dns', name: 'DNS Resolver', type: 'dns', x: 240, y: 70, status: 'busy', desc: '8.8.8.8 (Cache)' },
+          { id: 'auth', name: 'Auth DNS', type: 'dns', x: 400, y: 70, status: 'active', desc: 'A: 93.184.216.34' }
+        ],
+        traffic: [
+          { from: 'client', to: 'router', label: 'Query: api.example.com', active: true, color: '#f59e0b' },
+          { from: 'router', to: 'dns', label: 'UDP 53', active: true, color: '#f59e0b' },
+          { from: 'dns', to: 'auth', label: 'Root -> .com -> Auth', active: true, color: '#facc15' }
+        ]
+      },
+      {
+        step: 2,
+        title: 'Kiểm duyệt Firewall & TCP 3-Way Handshake',
+        badge: 'TCP + FIREWALL',
+        metrics: { port: 'TCP 443', flags: 'SYN / SYN-ACK / ACK', firewall: 'ALLOW :443', tls: 'TLS 1.3' },
+        explanation: 'Có IP đích, Client gửi gói TCP SYN tới cổng 443. Edge Firewall kiểm tra luật ACL (cho phép cổng 443, chặn các cổng quản trị như SSH 22 từ ngoài Internet) trước khi hoàn tất bắt tay 3 bước với Web Server.',
+        whatChanged: [
+          { type: 'add', text: 'Firewall duyệt Stateful Rule: ALLOW TCP 443, DENY ALL OTHERS' },
+          { type: 'update', text: 'Hoàn tất SYN -> SYN-ACK -> ACK và thiết lập mã hóa TLS 1.3' }
+        ],
+        proTip: 'Nếu Firewall cấu hình nhầm chặn Port 443, gói SYN bị DROP (Timeout) hoặc trả về TCP RST (Connection Refused) — bạn có thể tự bật công tắc chặn Port 443 trong Design Lab -> Networking!',
+        nodes: [
+          { id: 'client', name: 'Client PC', type: 'client', x: 0, y: 200, status: 'active', desc: 'TCP Seq=100' },
+          { id: 'router', name: 'Router / NAT', type: 'router', x: 150, y: 200, status: 'active', desc: '203.0.113.5' },
+          { id: 'fw', name: 'Edge Firewall', type: 'firewall', x: 300, y: 180, status: 'busy', desc: 'ACL: ALLOW :443' },
+          { id: 'web', name: 'Web Server', type: 'app', x: 430, y: 140, status: 'active', desc: '93.184.216.34:443' }
+        ],
+        traffic: [
+          { from: 'client', to: 'router', label: 'TCP SYN (:443)', active: true, color: '#38bdf8' },
+          { from: 'router', to: 'fw', label: 'Inspect ACL', active: true, color: '#f97316' },
+          { from: 'fw', to: 'web', label: 'SYN-ACK / ACK -> 200 OK', active: true, color: '#10b981' }
+        ]
+      }
+    ]
+  },
+
+  'llm-transformer-internals': {
+    id: 'llm-transformer-internals',
+    moduleId: 'ai-architecture',
+    title: 'Bên Trong Một Model AI (Transformer & Inference)',
+    subtitle: 'Cách LLM biến văn bản/ảnh thành Token, tính Self-Attention, dùng KV Cache và sinh từng chữ trên GPU',
+    difficulty: 'INTERMEDIATE',
+    readTime: '9 min',
+    tags: ['Transformer', 'Attention', 'KV Cache', 'MoE', 'GPU VRAM'],
+    sandboxMode: 'ai',
+    heroVisual: '/visuals/hero-ai-transformer.jpg',
+    steps: [
+      {
+        step: 1,
+        title: 'Tokenization & Vector Embeddings (Chữ & Ảnh -> Số)',
+        badge: 'INPUT ENCODING',
+        metrics: { vocabSize: '128k Tokens', embedDim: '8,192 dims', modality: 'Text + Vision Patches', phase: 'Prefill' },
+        explanation: 'Model AI không đọc trực tiếp chữ hay ảnh. Tokenizer tách văn bản thành các Token ID (và Vision Encoder cắt ảnh thành các ô vuông 16×16 patch), sau đó ánh xạ mỗi token thành một vector số nhiều nghìn chiều mang ngữ nghĩa.',
+        whatChanged: [
+          { type: 'add', text: 'BPE Tokenizer tách câu prompt thành chuỗi số nguyên [15496, 995, ...]' },
+          { type: 'info', text: 'Gắn thêm Positional Encoding (RoPE) để model biết thứ tự trước/sau của từ và vị trí ảnh' }
+        ],
+        proTip: 'Đây là lý do model Multimodal (như Astra hay Gemini) có thể đọc ảnh, nghe âm thanh và đọc code chung một lúc: tất cả đều được biến thành cùng một loại Vector Token trước khi vào lõi Transformer!',
+        nodes: [
+          { id: 'prompt', name: 'User Prompt + Image', type: 'client', x: 0, y: 200, status: 'active', desc: 'Text / Vision / Audio' },
+          { id: 'tok', name: 'Tokenizer & ViT', type: 'tokenizer', x: 160, y: 180, status: 'busy', desc: 'BPE + 16x16 Patches' },
+          { id: 'attn', name: 'Transformer Layers', type: 'attention', x: 330, y: 150, status: 'idle', desc: 'Multi-Head Attention' },
+          { id: 'gpu', name: 'GPU HBM Cluster', type: 'gpu', x: 440, y: 260, status: 'idle', desc: 'Weights + KV Cache' }
+        ],
+        traffic: [
+          { from: 'prompt', to: 'tok', label: 'Raw Prompt / Pixels', active: true, color: '#38bdf8' },
+          { from: 'tok', to: 'attn', label: 'Vector Embeddings (8192-d)', active: true, color: '#818cf8' }
+        ]
+      },
+      {
+        step: 2,
+        title: 'Multi-Head Self-Attention & Mixture-of-Experts (MoE)',
+        badge: 'NEURAL CORE',
+        metrics: { attention: 'O(N²) Prefill', activeParams: 'MoE Sparse Routing', precision: 'FP8 / BF16', phase: 'Forward Pass' },
+        explanation: 'Ở mỗi tầng Transformer, cơ chế Self-Attention tính độ liên quan (Query × Key -> Value) giữa TẤT CẢ các token với nhau để hiểu ngữ cảnh sâu. Sau đó Router của MoE chỉ kích hoạt 2 trong số 16 "chuyên gia" FFN phù hợp nhất để tiết kiệm chi phí tính toán.',
+        whatChanged: [
+          { type: 'add', text: 'Multi-Head Attention liên kết chéo đại từ, biến code và vùng ảnh tương ứng' },
+          { type: 'update', text: 'MoE Router kích hoạt thưa (Sparse) giúp model 10x lớn hơn nhưng chạy vẫn nhanh' }
+        ],
+        proTip: 'Độ phức tạp của Attention tăng theo bình phương độ dài ngữ cảnh O(N²). Đó là lý do gửi context 128K token tốn TTFT (thời gian ra chữ đầu tiên) lâu hơn nhiều so với 4K token.',
+        nodes: [
+          { id: 'tok', name: 'Embeddings + RoPE', type: 'tokenizer', x: 40, y: 200, status: 'done', desc: 'Sequence Matrix' },
+          { id: 'attn', name: 'Multi-Head Attention', type: 'attention', x: 200, y: 140, status: 'busy', desc: 'Softmax(QK^T / √d) · V' },
+          { id: 'moe', name: 'MoE FFN Experts', type: 'service', x: 360, y: 140, status: 'busy', desc: 'Top-2 / 16 Experts' },
+          { id: 'gpu', name: 'GPU Tensor Cores', type: 'gpu', x: 280, y: 270, status: 'active', desc: 'FP8 MatMul Compute' }
+        ],
+        traffic: [
+          { from: 'tok', to: 'attn', label: 'Q, K, V Projections', active: true, color: '#818cf8' },
+          { from: 'attn', to: 'moe', label: 'Contextual Vectors', active: true, color: '#a855f7' },
+          { from: 'gpu', to: 'attn', label: 'FlashAttention Kernel', active: true, color: '#14b8a6' }
+        ]
+      },
+      {
+        step: 3,
+        title: 'KV Cache & Autoregressive Token Decoding',
+        badge: 'INFERENCE ENGINE',
+        metrics: { kvCache: 'PagedAttention ON', ttft: '180ms', speed: '95 tok/s', vramUsage: '64 GB HBM' },
+        explanation: 'Khi sinh từng chữ trả lời (Decode), thay vì tính lại K và V của toàn bộ hội thoại trước đó, GPU lưu chúng vào KV Cache (bộ nhớ VRAM). Mỗi bước chỉ cần tính 1 token mới và lấy mẫu xác suất (Softmax + Temperature) ra chữ kế tiếp.',
+        whatChanged: [
+          { type: 'add', text: 'Lưu Key/Value vào KV Cache (giảm chi phí từ O(N²) xuống O(N) mỗi token)' },
+          { type: 'alert', text: 'Nếu tắt KV Cache hoặc Context quá dài -> VRAM bùng nổ (OOM) & tốc độ tụt thảm hại!' }
+        ],
+        proTip: 'Tốc độ sinh chữ của LLM thường bị nghẽn bởi Băng thông bộ nhớ GPU (Memory-Bandwidth Bound) chứ không phải sức mạnh tính toán — vì mỗi chữ mới phải đọc lại toàn bộ trọng số model từ HBM!',
+        nodes: [
+          { id: 'attn', name: 'Decode Layer', type: 'attention', x: 80, y: 180, status: 'busy', desc: 'Next-Token Prediction' },
+          { id: 'kv', name: 'KV Cache (VRAM)', type: 'cache', x: 230, y: 80, status: 'active', desc: 'PagedAttention Blocks' },
+          { id: 'gpu', name: 'Sampling Head', type: 'gpu', x: 260, y: 240, status: 'active', desc: 'Logits -> Top-P / Temp' },
+          { id: 'out', name: 'Streaming Output', type: 'client', x: 420, y: 180, status: 'active', desc: 'SSE Token Stream' }
+        ],
+        traffic: [
+          { from: 'kv', to: 'attn', label: 'Reuse Cached K,V', active: true, color: '#f59e0b' },
+          { from: 'attn', to: 'gpu', label: 'Vocab Logits (128k)', active: true, color: '#14b8a6' },
+          { from: 'gpu', to: 'out', label: 'Stream Token (95 tok/s)', active: true, color: '#10b981' }
+        ]
+      }
+    ]
+  },
+
+  'multimodal-agent-rag-mcp': {
+    id: 'multimodal-agent-rag-mcp',
+    moduleId: 'ai-architecture',
+    title: 'Kiến Trúc AI Agent, RAG, MCP & Visual Critic Loop',
+    subtitle: 'Cách hệ thống AI hiện đại (Antigravity, Astra, Omni) nối công cụ ngoài, truy xuất tri thức và tự sửa lỗi',
+    difficulty: 'ADVANCED',
+    readTime: '8 min',
+    tags: ['AI Agent', 'RAG', 'Vector DB', 'MCP', 'Visual Critic'],
+    sandboxMode: 'ai',
+    heroVisual: '/visuals/hero-ai-transformer.jpg',
+    steps: [
+      {
+        step: 1,
+        title: 'RAG: Truy xuất Tri thức Ngoài qua Vector Database',
+        badge: 'KNOWLEDGE RETRIEVAL',
+        metrics: { embedding: 'Dense + BM25', topK: 'Top-8 Chunks', latency: '24ms', hallucination: 'Low (-68%)' },
+        explanation: 'Vì LLM không biết dữ liệu nội bộ mới nhất (codebase, tài liệu công ty), hệ thống RAG biến câu hỏi thành vector, tìm các đoạn tài liệu gần nghĩa nhất trong Vector DB rồi nhồi vào Context trước khi model trả lời.',
+        whatChanged: [
+          { type: 'add', text: 'Hybrid Search (Vector Cosine + Keyword BM25) + Reranker' },
+          { type: 'info', text: 'Gắn trích dẫn nguồn thật vào prompt để chống AI bịa đặt (Hallucination)' }
+        ],
+        proTip: 'RAG tốt không nằm ở Vector DB đắt tiền mà nằm ở chiến lược Chunking (cắt tài liệu giữ đúng ngữ cảnh) và bước Rerank chọn lọc Top-5 đoạn chính xác nhất.',
+        nodes: [
+          { id: 'user', name: 'User Request', type: 'client', x: 0, y: 200, status: 'active', desc: 'Query / Task' },
+          { id: 'agent', name: 'Agent Orchestrator', type: 'agent', x: 160, y: 180, status: 'busy', desc: 'Plan & Context Builder' },
+          { id: 'vdb', name: 'Vector DB (RAG)', type: 'vectordb', x: 260, y: 60, status: 'active', desc: 'Embeddings + Rerank' },
+          { id: 'llm', name: 'Frontier LLM Core', type: 'attention', x: 400, y: 180, status: 'active', desc: 'Grounded Reasoning' }
+        ],
+        traffic: [
+          { from: 'user', to: 'agent', label: 'Task Prompt', active: true, color: '#38bdf8' },
+          { from: 'agent', to: 'vdb', label: 'Semantic Search', active: true, color: '#d946ef' },
+          { from: 'vdb', to: 'llm', label: 'Top-K Grounded Docs', active: true, color: '#10b981' }
+        ]
+      },
+      {
+        step: 2,
+        title: 'MCP Tool Router & Visual Critic Self-Refinement Loop',
+        badge: 'AGENTIC LOOP',
+        metrics: { protocol: 'MCP JSON-RPC', loopRounds: '3 Rounds Max', gate: 'Rubric + Tests', autonomy: 'Persistent' },
+        explanation: 'Thông qua chuẩn MCP (Model Context Protocol), Agent gọi trực tiếp công cụ bên ngoài (Terminal, Git, Figma, Blender, Chrome Browser). Sau khi build, Visual Critic chụp ảnh thực tế, tự chấm theo Rubric và ép sửa code đến khi đạt chuẩn.',
+        whatChanged: [
+          { type: 'add', text: 'MCP Router chuẩn hóa kết nối tới Figma, Blender, Browser, DB' },
+          { type: 'update', text: 'Vòng lặp đóng: Build -> Capture Screenshot -> Visual Critic -> Patch' }
+        ],
+        proTip: 'Chính vòng lặp Visual Critic này là bí quyết giúp các hệ thống AI đời mới tự phát hiện lỗi UI/3D bị cắt góc hoặc tối màu — điều mà một LLM chỉ viết code mù không bao giờ tự thấy được!',
+        nodes: [
+          { id: 'agent', name: 'Lead Agent Core', type: 'agent', x: 40, y: 180, status: 'busy', desc: 'Planner + Memory' },
+          { id: 'mcp', name: 'MCP Tool Router', type: 'control-plane', x: 200, y: 180, status: 'active', desc: 'JSON-RPC Stdio/HTTP' },
+          { id: 'tools', name: 'Blender / Browser / Git', type: 'service', x: 360, y: 90, status: 'active', desc: 'Execute & Capture' },
+          { id: 'critic', name: 'Visual Critic QA', type: 'attention', x: 360, y: 270, status: 'busy', desc: 'Vision Rubric Check' }
+        ],
+        traffic: [
+          { from: 'agent', to: 'mcp', label: 'Tool Call (Build/Test)', active: true, color: '#38bdf8' },
+          { from: 'mcp', to: 'tools', label: 'Run & Screenshot', active: true, color: '#22d3ee' },
+          { from: 'tools', to: 'critic', label: 'Desktop + Mobile PNG', active: true, color: '#f59e0b' },
+          { from: 'critic', to: 'agent', label: 'Rubric Diff -> Patch', active: true, color: '#10b981' }
         ]
       }
     ]

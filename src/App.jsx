@@ -13,6 +13,7 @@ import SearchModal from './components/SearchModal';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('lessons'); // 'lessons' | 'lab' | 'calculator'
+  const [labMode, setLabMode] = useState('scale'); // 'scale' | 'network' | 'ai'
   const [currentLessonId, setCurrentLessonId] = useState('request-lifecycle');
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isDarkMode, setIsDarkMode] = useState(true);
@@ -120,7 +121,20 @@ export default function App() {
               </div>
 
               {/* Action Toolbar */}
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Context-Aware Custom Sandbox Jump */}
+                <button
+                  onClick={() => {
+                    setLabMode(lesson.sandboxMode || 'scale');
+                    setActiveTab('lab');
+                  }}
+                  className="px-3 py-2 rounded-xl text-xs font-mono font-bold flex items-center gap-2 border border-cyan-500/50 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 transition"
+                  title="Mở Sandbox để tự chỉnh thiết bị, IP/Subnet hoặc tham số theo đúng loại sơ đồ này"
+                >
+                  <Sliders className="w-4 h-4" />
+                  <span>Custom Sơ Đồ Này</span>
+                </button>
+
                 {/* Chaos Monkey Toggle */}
                 <button
                   onClick={() => setIsChaosMode(!isChaosMode)}
@@ -159,6 +173,7 @@ export default function App() {
                   chaosNodes={chaosNodes}
                   onToggleChaosNode={handleToggleChaosNode}
                   isDarkMode={isDarkMode}
+                  heroVisual={lesson.heroVisual || null}
                 />
 
                 {/* Timeline Stepper */}
@@ -245,7 +260,7 @@ export default function App() {
                 Kéo thả các thành phần kiến trúc và kiểm tra áp lực tải (Stress Testing) thời gian thực từ 1k đến 200k QPS!
               </p>
             </div>
-            <DesignLab isDarkMode={isDarkMode} />
+            <DesignLab isDarkMode={isDarkMode} initialMode={labMode} />
           </div>
         )}
 
