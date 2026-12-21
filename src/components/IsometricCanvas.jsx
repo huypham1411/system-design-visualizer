@@ -42,11 +42,17 @@ export default function IsometricCanvas({
 
   // Full Request -> Response 1-Cycle Animation State
   const [isCyclePlaying, setIsCyclePlaying] = useState(false);
+  const [cycleSpeed, setCycleSpeed] = useState(1); // 0.5 | 1 | 1.5 | 2
   const [cycleState, setCycleState] = useState(null); // { hopIndex, totalHops, phase: 'REQ'|'RES'|'ERR'|'DONE', fromId, toId, label, progress, color }
 
   const svgRef = useRef(null);
   const dragRef = useRef(null);
   const didDragRef = useRef(false);
+  const speedRef = useRef(1);
+
+  useEffect(() => {
+    speedRef.current = cycleSpeed;
+  }, [cycleSpeed]);
 
   // Reset custom offsets & cycle animation when switching lessons/steps
   const nodeSig = nodes.map(n => n.id).join(',');
@@ -107,12 +113,14 @@ export default function IsometricCanvas({
 
     let rafId = 0;
     let hopIdx = 0;
-    let startTs = performance.now();
-    const hopDurationMs = 950;
+    let progress = 0;
+    let lastTs = performance.now();
+    const baseHopMs = 1100;
 
     const tick = (now) => {
-      const elapsed = now - startTs;
-      const progress = Math.min(1, elapsed / hopDurationMs);
+      const dt = Math.min(64, now - lastTs);
+      lastTs = now;
+      progress = Math.min(1, progress + (dt * speedRef.current) / baseHopMs);
       const cur = hops[hopIdx];
 
       setCycleState({
@@ -125,7 +133,7 @@ export default function IsometricCanvas({
       if (progress >= 1) {
         if (hopIdx + 1 < hops.length) {
           hopIdx++;
-          startTs = now;
+          progress = 0;
           rafId = requestAnimationFrame(tick);
         } else {
           setCycleState(prev => prev ? { ...prev, phase: cur.phase === 'ERR' ? 'ERR' : 'DONE', progress: 1 } : null);
@@ -381,6 +389,19 @@ export default function IsometricCanvas({
           {isCyclePlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
           <span>{isCyclePlaying ? 'Dừng' : 'Giả lập Req↔Res'}</span>
         </button>
+
+        {/* Animation Speed Selector (live adjustable without resetting cycle) */}
+        <select
+          value={cycleSpeed}
+          onChange={e => setCycleSpeed(Number(e.target.value))}
+          className="bg-slate-800/90 text-cyan-300 border border-slate-700 rounded-lg px-1.5 py-1.5 text-[11px] font-mono font-bold cursor-pointer focus:outline-none focus:border-cyan-400"
+          title="Chỉnh tốc độ animation gói tin"
+        >
+          <option value={0.5}>0.5x</option>
+          <option value={1}>1x</option>
+          <option value={1.5}>1.5x</option>
+          <option value={2}>2x</option>
+        </select>
 
         <button
           onClick={() => setZoom(z => Math.max(0.65, Number((z - 0.1).toFixed(2))))}
