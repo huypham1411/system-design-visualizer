@@ -42,10 +42,10 @@ export const MODULES = [
   {
     id: 'ai-architecture',
     title: 'Module 06: AI & LLM Architecture',
-    subtitle: 'Bên trong Transformer, KV Cache, RAG, MCP & Agent Loop',
+    subtitle: 'Bên trong Transformer, KV Cache, RAG, MCP & AI Data Center',
     icon: 'Brain',
-    badge: '2 Flagship AI',
-    lessons: ['llm-transformer-internals', 'multimodal-agent-rag-mcp']
+    badge: '3 Flagship AI',
+    lessons: ['llm-transformer-internals', 'multimodal-agent-rag-mcp', 'ai-datacenter-production']
   }
 ];
 
@@ -847,6 +847,94 @@ export const LESSONS = {
           { from: 'mcp', to: 'tools', label: 'Run & Screenshot', active: true, color: '#22d3ee' },
           { from: 'tools', to: 'critic', label: 'Desktop + Mobile PNG', active: true, color: '#f59e0b' },
           { from: 'critic', to: 'agent', label: 'Rubric Diff -> Patch', active: true, color: '#10b981' }
+        ]
+      }
+    ]
+  },
+
+  'ai-datacenter-production': {
+    id: 'ai-datacenter-production',
+    moduleId: 'ai-architecture',
+    title: 'Production LLM & Thiết Kế AI Data Center',
+    subtitle: 'Từ mô hình cơ bản ra thực tế triệu user: Prefill/Decode, NVLink, InfiniBand, Liquid Cooling & 4 kỹ thuật tối ưu',
+    difficulty: 'ADVANCED',
+    readTime: '10 min',
+    tags: ['AI Data Center', 'vLLM', 'NVLink', 'InfiniBand', 'Quantization', 'Speculative Decoding'],
+    sandboxMode: 'ai',
+    heroVisual: '/visuals/hero-ai-transformer.jpg',
+    steps: [
+      {
+        step: 1,
+        title: 'Mô hình Cơ bản vs Thực tế hóa (Production Serving)',
+        badge: 'LAB VS PRODUCTION',
+        metrics: { serving: 'vLLM / SGLang', batching: 'Continuous Batching', split: 'Prefill / Decode', guard: 'Input/Output Safety' },
+        explanation: 'Mô hình cơ bản chỉ gồm Tokenizer -> Transformer -> Output chạy 1 request trên 1 GPU. Khi thực tế hóa cho hàng nghìn user đồng thời, ta BẮT BUỘC phải tách tầng Prefill (đọc prompt — nghẽn tính toán GPU) và tầng Decode (sinh từng chữ — nghẽn băng thông nhớ HBM), kèm Continuous Batching để không GPU nào bị ngồi chơi chờ request dài.',
+        whatChanged: [
+          { type: 'add', text: 'API Gateway + Token Rate Limiter + Safety Guardrail chặn prompt injection' },
+          { type: 'update', text: 'Disaggregated Serving: Tách cụm Prefill GPU và cụm Decode GPU để tránh 1 prompt dài làm khựng tốc độ sinh chữ của mọi user khác' }
+        ],
+        proTip: 'Vì sao không thể dùng Load Balancer Round-Robin bình thường cho LLM? Vì mỗi request có độ dài prompt và KV Cache khác nhau hàng trăm lần -> phải dùng Prefix-Aware Router để đẩy request cùng System Prompt về đúng GPU đang giữ sẵn KV Cache!',
+        nodes: [
+          { id: 'users', name: 'Global API Users', type: 'client', x: 0, y: 200, status: 'active', desc: 'Streaming SSE' },
+          { id: 'gw', name: 'AI Gateway + Guard', type: 'auth', x: 140, y: 200, status: 'active', desc: 'Quota / Safety / Router' },
+          { id: 'prefill', name: 'Prefill GPU Pool', type: 'gpu', x: 300, y: 100, status: 'busy', desc: 'Compute-Bound (TTFT)' },
+          { id: 'decode', name: 'Decode GPU Pool', type: 'gpu', x: 320, y: 260, status: 'busy', desc: 'Memory-Bound (Tok/s)' },
+          { id: 'kvbus', name: 'KV Transfer Bus', type: 'cache', x: 440, y: 180, status: 'active', desc: 'RDMA / NVLink Pool' }
+        ],
+        traffic: [
+          { from: 'users', to: 'gw', label: 'HTTPS Prompt', active: true, color: '#38bdf8' },
+          { from: 'gw', to: 'prefill', label: 'Compute Prompt', active: true, color: '#f59e0b' },
+          { from: 'prefill', to: 'kvbus', label: 'Push KV Cache', active: true, color: '#a855f7' },
+          { from: 'kvbus', to: 'decode', label: 'Stream Tokens', active: true, color: '#10b981' }
+        ]
+      },
+      {
+        step: 2,
+        title: '1 AI Data Center Cần Gì? (Compute, Fabric, Storage & Cooling)',
+        badge: 'DATA CENTER INFRA',
+        metrics: { intraNode: 'NVLink 900GB/s+', interNode: 'InfiniBand 800G', rackPower: '80-120 kW/Rack', cooling: 'Liquid Cooling' },
+        explanation: 'Một AI Data Center khác hẳn Data Center web truyền thống: (1) GPU Pods 8x H100/B200 nối nội bộ bằng NVLink cho Tensor Parallelism; (2) Mạng xương sống InfiniBand/RoCEv2 400–800Gbps siêu thấp trễ nối hàng nghìn node; (3) Hệ thống lưu trữ NVMe song song (Lustre/Weka) nạp model hàng trăm GB; (4) Điện áp cao & làm mát bằng chất lỏng trực tiếp (Direct-to-Chip Liquid Cooling).',
+        whatChanged: [
+          { type: 'add', text: 'Tách 2 mạng vật lý: Frontend Ethernet (cho user) và Backend RDMA/InfiniBand (đồng bộ GPU)' },
+          { type: 'alert', text: 'Rack web thường chỉ tốn 5–10 kW điện (làm mát khí), còn 1 rack AI GPU ngốn 80–120 kW -> bắt buộc dùng làm mát chất lỏng!' }
+        ],
+        proTip: 'Khi huấn luyện hoặc chạy model >100B tham số, 1 GPU (80GB VRAM) không chứa nổi trọng số -> dùng Tensor Parallelism (cắt từng lớp ma trận qua NVLink trong 1 máy 8 GPU) kết hợp Pipeline Parallelism (chia tầng qua InfiniBand giữa nhiều máy).',
+        nodes: [
+          { id: 'spine', name: 'InfiniBand 800G Spine', type: 'switch', x: 180, y: 70, status: 'busy', desc: 'Non-Blocking RDMA' },
+          { id: 'podA', name: 'GPU Pod A (8x H100)', type: 'gpu', x: 40, y: 210, status: 'active', desc: 'NVLink Tensor Parallel' },
+          { id: 'podB', name: 'GPU Pod B (8x H100)', type: 'gpu', x: 240, y: 240, status: 'active', desc: 'Liquid Cooled 100kW' },
+          { id: 'storage', name: 'Parallel NVMe Storage', type: 'db', x: 420, y: 120, status: 'active', desc: 'Model Weights & Checkpoints' },
+          { id: 'ctrl', name: 'K8s / Slurm Scheduler', type: 'control-plane', x: 410, y: 260, status: 'active', desc: 'Health & Auto-Heal GPU' }
+        ],
+        traffic: [
+          { from: 'podA', to: 'spine', label: 'All-Reduce RDMA', active: true, color: '#22d3ee' },
+          { from: 'spine', to: 'podB', label: '800 Gbps Fabric', active: true, color: '#22d3ee' },
+          { from: 'storage', to: 'spine', label: 'Load 400GB Weights', active: true, color: '#10b981' },
+          { from: 'ctrl', to: 'podB', label: 'Replace Faulty GPU', active: true, color: '#f59e0b', plane: 'control' }
+        ]
+      },
+      {
+        step: 3,
+        title: '4 Vũ Khí Tối Ưu Chi Phí & Tốc Độ LLM (Giảm 5–10x Chi Phí)',
+        badge: 'OPTIMIZATION',
+        metrics: { quant: 'FP8 / INT4 (-60% VRAM)', prefixCache: 'Hit 70% TTFT', specDecode: '2.4x Faster', routing: 'Cascading Models' },
+        explanation: 'Để vận hành LLM có lãi mà không cháy tiền GPU, mọi hãng AI đều kết hợp 4 kỹ thuật: (1) Quantization nén trọng số FP16 -> FP8/INT4; (2) Prefix Caching dùng chung KV Cache của System Prompt; (3) Speculative Decoding dùng model nhỏ đoán trước 5 token để model lớn duyệt 1 lần; (4) Model Routing phân loại câu dễ về model rẻ.',
+        whatChanged: [
+          { type: 'add', text: 'Draft Model nhỏ (1B-3B) chạy Speculative Decoding tăng tốc 2-3x mà đầu ra giống hệt 100%' },
+          { type: 'update', text: 'Semantic & Prefix Cache cắt giảm mạnh chi phí tính toán lặp lại trên các câu hỏi/prompt giống nhau' }
+        ],
+        proTip: 'Với doanh nghiệp vừa và nhỏ, KHÔNG nên tự mua Data Center GPU ngay — hãy bắt đầu bằng Model Routing + Prefix Caching + Quantized FP8 trên GPU thuê theo giây, chỉ tự build cụm riêng khi chi phí API vượt hàng chục nghìn USD/tháng!',
+        nodes: [
+          { id: 'router', name: 'Smart Model Router', type: 'lb', x: 20, y: 190, status: 'active', desc: 'Easy -> Lite / Hard -> Pro' },
+          { id: 'cache', name: 'Prefix & Semantic Cache', type: 'cache', x: 180, y: 70, status: 'active', desc: 'Reuse System KV' },
+          { id: 'draft', name: 'Draft Model (Speculative)', type: 'agent', x: 200, y: 250, status: 'busy', desc: 'Guess 5 Tokens Fast' },
+          { id: 'main', name: 'FP8 Flagship Verifier', type: 'gpu', x: 390, y: 180, status: 'active', desc: 'Verify 5 Tokens in 1 Pass' }
+        ],
+        traffic: [
+          { from: 'router', to: 'cache', label: 'Check Prefix Hit', active: true, color: '#f59e0b' },
+          { from: 'router', to: 'draft', label: 'Fast Draft Gen', active: true, color: '#38bdf8' },
+          { from: 'draft', to: 'main', label: 'Batch Verify (2.4x)', active: true, color: '#10b981' },
+          { from: 'cache', to: 'main', label: 'Skip Prefill Compute', active: true, color: '#a855f7' }
         ]
       }
     ]

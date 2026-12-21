@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Brain, Cpu, Database, Bot, Zap, Sliders,
-  AlertTriangle, CheckCircle2, Sparkles
+  AlertTriangle, CheckCircle2, Sparkles, BookOpen, ChevronDown, ChevronUp
 } from 'lucide-react';
 import IsometricCanvas from './IsometricCanvas';
 
@@ -17,6 +17,7 @@ export default function AiSandbox({ isDarkMode = true }) {
 
   const [contextK, setContextK] = useState(32); // 4K -> 128K tokens
   const [concurrency, setConcurrency] = useState(40); // concurrent requests
+  const [showNotes, setShowNotes] = useState(true);
 
   const toggle = (k) => setModules(prev => ({ ...prev, [k]: !prev[k] }));
 
@@ -263,6 +264,56 @@ export default function AiSandbox({ isDarkMode = true }) {
                   : `Hệ thống AI đạt trạng thái tối ưu: TTFT ${ttftMs}ms, tốc độ sinh ${tokPerSec} tok/s, mức độ tin cậy ${hallucinationRisk}.`}
             </p>
           </div>
+        </div>
+
+        {/* LLM Fundamentals, Production Serving & AI Data Center Notes */}
+        <div className={`rounded-2xl border overflow-hidden ${
+          isDarkMode ? 'bg-[#121722] border-[#1f293d]' : 'bg-white border-slate-200'
+        }`}>
+          <button
+            type="button"
+            onClick={() => setShowNotes(s => !s)}
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-mono font-bold text-indigo-300 hover:bg-slate-800/40 transition"
+          >
+            <span className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-indigo-400" />
+              Ghi chú Chuyên sâu: Cấu tạo LLM, Thực tế hóa, AI Data Center &amp; Tối ưu
+            </span>
+            {showNotes ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+
+          {showNotes && (
+            <div className="px-4 pb-4 pt-2 grid grid-cols-1 md:grid-cols-2 gap-2.5 border-t border-slate-800/80 text-[11px] leading-relaxed">
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1">
+                <div className="font-mono font-bold text-sky-300">1. Mô hình LLM cơ bản gồm gì?</div>
+                <p className="text-slate-300">
+                  <code>Tokenizer/ViT → Embedding + RoPE → N tầng [Multi-Head Attention + FFN/MoE] → Softmax Sampling</code>.
+                  Gồm 2 pha: <strong>Prefill</strong> (đọc toàn bộ prompt song song — nghẽn Compute) và <strong>Decode</strong> (sinh từng token nối tiếp — nghẽn băng thông VRAM).
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1">
+                <div className="font-mono font-bold text-amber-300">2. Thực tế hóa (Production) cần thêm gì &amp; vì sao?</div>
+                <p className="text-slate-300">
+                  Cần <strong>vLLM/SGLang</strong> (Continuous Batching + PagedAttention chống phân mảnh VRAM), <strong>tách cụm Prefill/Decode</strong> (tránh prompt dài làm lag user khác), <strong>Prefix-Aware Router</strong>, <strong>RAG</strong> (giảm ảo giác), <strong>Rate Limit &amp; Safety Guardrails</strong>.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1">
+                <div className="font-mono font-bold text-emerald-300">3. 1 AI Data Center cần gì &amp; thiết kế ra sao?</div>
+                <p className="text-slate-300">
+                  <strong>GPU Pods</strong> (8x H100/B200 nối <strong>NVLink 900GB/s+</strong> cho Tensor Parallelism) + <strong>InfiniBand/RoCE 400–800G</strong> (mạng RDMA liên node không nghẽn) + <strong>Parallel NVMe Storage</strong> (nạp weights hàng trăm GB) + <strong>Điện 80–120 kW/rack &amp; Liquid Cooling</strong> (làm mát chất lỏng trực tiếp).
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1">
+                <div className="font-mono font-bold text-purple-300">4. Các cách tối ưu sống còn (giảm 5–10x chi phí)</div>
+                <p className="text-slate-300">
+                  <strong>Quantization (FP8/INT4)</strong> giảm 2–4x VRAM; <strong>Prefix KV Caching</strong> tái dùng System Prompt (-70% TTFT); <strong>Speculative Decoding</strong> dùng model nhỏ đoán trước 5 token tăng tốc 2–3x; <strong>Model Routing</strong> đẩy câu dễ sang model nhẹ.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
