@@ -4,7 +4,7 @@ import {
   Layers, MessageSquare, Cloud, Activity, AlertTriangle,
   Zap, RotateCcw, ZoomIn, ZoomOut, Sliders,
   Network, Wifi, ShieldAlert, Brain, Boxes, Bot,
-  Move, X, Copy, Check, Search
+  Move, X, Copy, Check, Search, Play, Square
 } from 'lucide-react';
 import { NODE_KNOWLEDGE } from '../utils/nodeKnowledge';
 
@@ -40,16 +40,105 @@ export default function IsometricCanvas({
   const [selectedNode, setSelectedNode] = useState(null);
   const [copiedKw, setCopiedKw] = useState(null);
 
+  // Full Request -> Response 1-Cycle Animation State
+  const [isCyclePlaying, setIsCyclePlaying] = useState(false);
+  const [cycleState, setCycleState] = useState(null); // { hopIndex, totalHops, phase: 'REQ'|'RES'|'ERR'|'DONE', fromId, toId, label, progress, color }
+
   const svgRef = useRef(null);
   const dragRef = useRef(null);
   const didDragRef = useRef(false);
 
-  // Reset custom offsets when the set of node IDs changes (switching lessons/steps)
+  // Reset custom offsets & cycle animation when switching lessons/steps
   const nodeSig = nodes.map(n => n.id).join(',');
   useEffect(() => {
     setNodeOffsets({});
     setSelectedNode(null);
+    setIsCyclePlaying(false);
+    setCycleState(null);
   }, [nodeSig]);
+
+  // Build ordered Request -> Response hops from current traffic edges
+  const buildCycleHops = () => {
+    const validEdges = traffic.filter(t => t.active !== false);
+    if (validEdges.length === 0) return [];
+    const hops = [];
+
+    // Phase 1: Forward Request hops
+    for (const edge of validEdges) {
+      const severed = !!(chaosNodes[edge.from] || chaosNodes[edge.to]);
+      hops.push({
+        phase: severed ? 'ERR' : 'REQ',
+        fromId: edge.from,
+        toId: edge.to,
+        edgeFrom: edge.from,
+        edgeTo: edge.to,
+        reverse: false,
+        label: severed ? `DROP / 503 (${edge.label || 'Timeout'})` : `REQ: ${edge.label || 'Forward'}`,
+        color: severed ? '#ef4444' : (edge.color || '#38bdf8')
+      });
+      if (severed) return hops; // Stop cycle at broken link
+    }
+
+    // Phase 2: Return Response hops (reverse order)
+    for (let i = validEdges.length - 1; i >= 0; i--) {
+      const edge = validEdges[i];
+      if (edge.plane === 'control') continue; // Control plane pushes don't return user HTTP payload
+      hops.push({
+        phase: 'RES',
+        fromId: edge.to,
+        toId: edge.from,
+        edgeFrom: edge.from,
+        edgeTo: edge.to,
+        reverse: true,
+        label: `RES: Reply / 200 OK`,
+        color: '#10b981'
+      });
+    }
+    return hops;
+  };
+
+  useEffect(() => {
+    if (!isCyclePlaying) return;
+    const hops = buildCycleHops();
+    if (hops.length === 0) {
+      setIsCyclePlaying(false);
+      return;
+    }
+
+    let rafId = 0;
+    let hopIdx = 0;
+    let startTs = performance.now();
+    const hopDurationMs = 950;
+
+    const tick = (now) => {
+      const elapsed = now - startTs;
+      const progress = Math.min(1, elapsed / hopDurationMs);
+      const cur = hops[hopIdx];
+
+      setCycleState({
+        ...cur,
+        hopIndex: hopIdx,
+        totalHops: hops.length,
+        progress
+      });
+
+      if (progress >= 1) {
+        if (hopIdx + 1 < hops.length) {
+          hopIdx++;
+          startTs = now;
+          rafId = requestAnimationFrame(tick);
+        } else {
+          setCycleState(prev => prev ? { ...prev, phase: cur.phase === 'ERR' ? 'ERR' : 'DONE', progress: 1 } : null);
+          setIsCyclePlaying(false);
+        }
+      } else {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isCyclePlaying, nodeSig, JSON.stringify(chaosNodes), traffic.length]);
 
   const getNodePoint = (node) => {
     const base = toIso(node.x, node.y);
@@ -270,11 +359,32 @@ export default function IsometricCanvas({
         ))}
       </div>
 
-      {/* Top Right: Zoom & Reset Layout Controls */}
+      {/* Top Right: Simulate Cycle + Zoom & Reset Layout Controls */}
       <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-700/60 p-1.5 rounded-xl">
         <button
+          onClick={() => {
+            if (isCyclePlaying) {
+              setIsCyclePlaying(false);
+              setCycleState(null);
+            } else {
+              setCycleState(null);
+              setIsCyclePlaying(true);
+            }
+          }}
+          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold flex items-center gap-1.5 transition border ${
+            isCyclePlaying
+              ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+              : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+          }`}
+          title="Chạy hoạt ảnh 1 chu kỳ đầy đủ: Request đi từ đầu đến cuối rồi Response quay ngược lại"
+        >
+          {isCyclePlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+          <span>{isCyclePlaying ? 'Dừng' : 'Giả lập Req↔Res'}</span>
+        </button>
+
+        <button
           onClick={() => setZoom(z => Math.max(0.65, Number((z - 0.1).toFixed(2))))}
-          className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
+          className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition border-l border-slate-700 ml-0.5"
           title="Thu nhỏ"
         >
           <ZoomOut className="w-4 h-4" />
@@ -309,6 +419,28 @@ export default function IsometricCanvas({
         <div className="absolute bottom-3 left-4 z-20 flex items-center gap-2 bg-rose-500/15 border border-rose-500/40 text-rose-300 px-3 py-1.5 rounded-xl text-xs font-mono animate-pulse">
           <AlertTriangle className="w-4 h-4 text-rose-400" />
           <span>CHAOS MODE ON: Click vào bất kỳ node nào để đánh sập hoặc khôi phục!</span>
+        </div>
+      )}
+
+      {/* Live Request -> Response Cycle Progress Badge (Bottom Right) */}
+      {cycleState && (
+        <div className={`absolute bottom-3 right-4 z-30 px-3 py-2 rounded-xl border text-[11px] font-mono backdrop-blur-md shadow-xl flex items-center gap-2 max-w-[360px] ${
+          cycleState.phase === 'ERR'
+            ? 'bg-rose-950/90 border-rose-500/60 text-rose-200'
+            : cycleState.phase === 'RES' || cycleState.phase === 'DONE'
+              ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
+              : 'bg-sky-950/90 border-sky-500/60 text-sky-200'
+        }`}>
+          <span className="px-1.5 py-0.5 rounded bg-black/35 font-bold shrink-0">
+            {cycleState.phase === 'DONE'
+              ? 'DONE'
+              : `${cycleState.phase} ${cycleState.hopIndex + 1}/${cycleState.totalHops}`}
+          </span>
+          <span className="truncate">
+            {cycleState.phase === 'DONE'
+              ? 'Hoàn tất 1 chu kỳ Request ↔ Response!'
+              : `${nodes.find(n => n.id === cycleState.fromId)?.name || cycleState.fromId} → ${nodes.find(n => n.id === cycleState.toId)?.name || cycleState.toId}`}
+          </span>
         </div>
       )}
 
@@ -422,6 +554,11 @@ export default function IsometricCanvas({
             const isDead = chaosNodes[node.id] || node.status === 'dead';
             const isOverheated = node.status === 'overheat';
             const isSelected = selectedNode?.id === node.id;
+            const isCycleHighlight = !!(
+              cycleState &&
+              cycleState.phase !== 'DONE' &&
+              (cycleState.fromId === node.id || cycleState.toId === node.id)
+            );
             const colors = getNodeColors(node.type, isDead, isOverheated);
             const IconComponent = getNodeIcon(node.type);
 
@@ -463,9 +600,9 @@ export default function IsometricCanvas({
                 <polygon
                   points={`0,-${H} ${W},0 0,${H} -${W},0`}
                   fill={colors.top}
-                  stroke={isSelected ? '#ffffff' : colors.border}
-                  strokeWidth={isSelected ? '2.2' : '1.5'}
-                  filter={isDead ? 'url(#glow-rose)' : undefined}
+                  stroke={isSelected || isCycleHighlight ? '#ffffff' : colors.border}
+                  strokeWidth={isSelected || isCycleHighlight ? '2.5' : '1.5'}
+                  filter={isDead ? 'url(#glow-rose)' : (isCycleHighlight ? 'url(#glow-cyan)' : undefined)}
                 />
 
                 {/* Centered Icon */}
@@ -567,6 +704,66 @@ export default function IsometricCanvas({
               </g>
             );
           })}
+
+          {/* LAYER 4 (LIVE PACKET ORB): Animated Request -> Response Cycle Orb travelling along Bezier curve */}
+          {cycleState && cycleState.phase !== 'DONE' && (() => {
+            const pA = pointMap.get(cycleState.edgeFrom);
+            const pB = pointMap.get(cycleState.edgeTo);
+            if (!pA || !pB) return null;
+            const ctrlX = (pA.x + pB.x) / 2;
+            const ctrlY = (pA.y + pB.y) / 2 - 22;
+            const evalBez = (u) => {
+              const t = cycleState.reverse ? (1 - u) : u;
+              const inv = 1 - t;
+              return {
+                x: inv * inv * pA.x + 2 * inv * t * ctrlX + t * t * pB.x,
+                y: inv * inv * pA.y + 2 * inv * t * ctrlY + t * t * pB.y
+              };
+            };
+            const head = evalBez(cycleState.progress);
+            const trail1 = evalBez(Math.max(0, cycleState.progress - 0.06));
+            const trail2 = evalBez(Math.max(0, cycleState.progress - 0.12));
+            const pillW = Math.max(70, cycleState.label.length * 5.6 + 16);
+
+            return (
+              <g className="pointer-events-none">
+                <circle cx={trail2.x} cy={trail2.y} r="3.5" fill={cycleState.color} opacity="0.35" />
+                <circle cx={trail1.x} cy={trail1.y} r="5" fill={cycleState.color} opacity="0.65" />
+                <circle
+                  cx={head.x}
+                  cy={head.y}
+                  r="8.5"
+                  fill={cycleState.color}
+                  stroke="#ffffff"
+                  strokeWidth="2"
+                  filter="url(#glow-cyan)"
+                />
+                <g transform={`translate(${head.x}, ${head.y - 20})`}>
+                  <rect
+                    x={-pillW / 2}
+                    y="-9"
+                    width={pillW}
+                    height="18"
+                    rx="9"
+                    fill="#091020"
+                    stroke={cycleState.color}
+                    strokeWidth="1.5"
+                  />
+                  <text
+                    x="0"
+                    y="3"
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize="8.5"
+                    fontFamily="JetBrains Mono, ui-monospace, monospace"
+                    fontWeight="800"
+                  >
+                    {cycleState.label}
+                  </text>
+                </g>
+              </g>
+            );
+          })()}
         </g>
       </svg>
     </div>
