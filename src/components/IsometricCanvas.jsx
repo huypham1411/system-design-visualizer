@@ -213,12 +213,15 @@ export default function IsometricCanvas({
       const p1 = pointMap.get(t.from);
       const p2 = pointMap.get(t.to);
       if (!p1 || !p2) return null;
-      const midX = (p1.x + p2.x) / 2;
-      const midY = (p1.y + p2.y) / 2 - 28;
-      const pathD = `M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`;
+      const ctrlX = (p1.x + p2.x) / 2;
+      const ctrlY = (p1.y + p2.y) / 2 - 22;
+      const pathD = `M ${p1.x} ${p1.y} Q ${ctrlX} ${ctrlY} ${p2.x} ${p2.y}`;
+      // Exact geometric midpoint on the quadratic Bezier curve at t = 0.5
+      const labelX = 0.25 * p1.x + 0.5 * ctrlX + 0.25 * p2.x;
+      const labelY = 0.25 * p1.y + 0.5 * ctrlY + 0.25 * p2.y;
       const isSevered = !!(chaosNodes[t.from] || chaosNodes[t.to]);
       const labelText = isSevered ? 'LINK SEVERED' : t.label;
-      return { ...t, idx, p1, p2, midX, midY, pathD, isSevered, labelText };
+      return { ...t, idx, p1, p2, labelX, labelY, pathD, isSevered, labelText };
     })
     .filter(Boolean);
 
@@ -539,10 +542,10 @@ export default function IsometricCanvas({
             if (!t.labelText) return null;
             const pillW = Math.max(82, t.labelText.length * 5.9 + 18);
             return (
-              <g key={`tlbl-${t.idx}`} transform={`translate(${t.midX}, ${t.midY - 6})`} className="pointer-events-none">
+              <g key={`tlbl-${t.idx}`} transform={`translate(${t.labelX}, ${t.labelY})`} className="pointer-events-none">
                 <rect
                   x={-pillW / 2}
-                  y="-10"
+                  y="-9.5"
                   width={pillW}
                   height="19"
                   rx="9.5"
