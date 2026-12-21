@@ -27,6 +27,7 @@ function toIso(x, y, z = 0) {
 export default function IsometricCanvas({
   nodes = [],
   traffic = [],
+  topologyEdges = [],
   metrics = {},
   isChaosMode = false,
   chaosNodes = {},
@@ -305,6 +306,26 @@ export default function IsometricCanvas({
 
   const pointMap = new Map(positionedNodes.map(n => [n.id, n.pt]));
 
+  const activeEdgeKeys = new Set();
+  for (const t of traffic) {
+    activeEdgeKeys.add(`${t.from}->${t.to}`);
+    activeEdgeKeys.add(`${t.to}->${t.from}`);
+  }
+
+  // Structural background edges connecting nodes that exist in this step but aren't carrying active traffic yet
+  const passiveLinks = topologyEdges
+    .filter(e => !activeEdgeKeys.has(`${e.from}->${e.to}`))
+    .map((e, idx) => {
+      const p1 = pointMap.get(e.from);
+      const p2 = pointMap.get(e.to);
+      if (!p1 || !p2) return null;
+      const ctrlX = (p1.x + p2.x) / 2;
+      const ctrlY = (p1.y + p2.y) / 2 - 22;
+      const pathD = `M ${p1.x} ${p1.y} Q ${ctrlX} ${ctrlY} ${p2.x} ${p2.y}`;
+      return { idx, pathD };
+    })
+    .filter(Boolean);
+
   const computedTraffic = traffic
     .map((t, idx) => {
       const p1 = pointMap.get(t.from);
@@ -427,11 +448,11 @@ export default function IsometricCanvas({
         </button>
       </div>
 
-      {/* Interactive Hint Pill (Bottom Left when no Node Inspector open) */}
-      {!selectedNode && !isChaosMode && (
+      {/* Interactive Hint Pill (Bottom Left when no Node Inspector or Cycle Badge open) */}
+      {!selectedNode && !isChaosMode && !cycleState && (
         <div className="absolute bottom-3 left-4 z-20 flex items-center gap-2 bg-slate-900/80 border border-slate-700/60 text-slate-300 px-3 py-1.5 rounded-xl text-[11px] font-mono backdrop-blur-md pointer-events-none">
           <Move className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Kéo từng khối 3D để giãn rộng · Kéo nền để di chuyển · Click khối để xem chi tiết &amp; từ khóa</span>
+          <span>Kéo node để giãn · Kéo nền để Pan · Click node xem chi tiết &amp; từ khóa</span>
         </div>
       )}
 
@@ -545,6 +566,19 @@ export default function IsometricCanvas({
         </defs>
 
         <g transform={`translate(${460 + pan.x}, ${260 + pan.y}) scale(${zoom}) translate(-460, -260)`}>
+          {/* LAYER 0: Passive Structural Topology Links (keeps idle nodes visibly connected to the system) */}
+          {passiveLinks.map(l => (
+            <path
+              key={`passive-${l.idx}`}
+              d={l.pathD}
+              fill="none"
+              stroke={isDarkMode ? '#334155' : '#cbd5e1'}
+              strokeWidth="1.6"
+              strokeDasharray="3 5"
+              opacity="0.65"
+            />
+          ))}
+
           {/* LAYER 1: Traffic Connection Lines & Animated Flow Pulses ONLY */}
           {computedTraffic.map(t => (
             <g key={`track-${t.idx}`}>

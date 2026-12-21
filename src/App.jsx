@@ -26,6 +26,23 @@ export default function App() {
   const steps = lesson.steps || [];
   const currentStep = steps[currentStepIndex] || steps[0];
 
+  // Collect all structural links across every step of the current lesson so idle nodes stay visually connected
+  const lessonTopology = React.useMemo(() => {
+    const seen = new Set();
+    const edges = [];
+    for (const st of steps) {
+      for (const t of st.traffic || []) {
+        const key = `${t.from}->${t.to}`;
+        const revKey = `${t.to}->${t.from}`;
+        if (!seen.has(key) && !seen.has(revKey)) {
+          seen.add(key);
+          edges.push({ from: t.from, to: t.to });
+        }
+      }
+    }
+    return edges;
+  }, [currentLessonId]);
+
   // Khi đổi bài học thì reset step về 0 và reset chaos
   const handleSelectLesson = (id) => {
     setCurrentLessonId(id);
@@ -168,6 +185,7 @@ export default function App() {
                 <IsometricCanvas
                   nodes={currentStep.nodes}
                   traffic={currentStep.traffic}
+                  topologyEdges={lessonTopology}
                   metrics={currentStep.metrics}
                   isChaosMode={isChaosMode}
                   chaosNodes={chaosNodes}
