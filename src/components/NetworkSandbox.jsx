@@ -71,7 +71,7 @@ export default function NetworkSandbox({ isDarkMode = true }) {
   } else if (!devices.dnsServer || faults.dnsDown) {
     status = 'DNS TIMEOUT (UDP 53)';
     statusLevel = 'error';
-    diagnosis = 'Không có DNS Resolver phản hồi truy vấn UDP 53 nên không phân giải được tên miền sang IP 93.184.216.34.';
+    diagnosis = `Không có DNS Resolver phản hồi truy vấn UDP 53 nên không phân giải được tên miền ${targetDomain} sang IP ${serverIp}.`;
     suggestedFix = 'Bật lại DNS Resolver hoặc tắt sự cố "Tắt DNS".';
   } else if (devices.firewall && faults.block443) {
     status = 'FIREWALL BLOCKED :443';

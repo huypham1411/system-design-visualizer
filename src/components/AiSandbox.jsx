@@ -26,10 +26,12 @@ export default function AiSandbox({ isDarkMode = true }) {
   const toggle = (k) => setModules(prev => ({ ...prev, [k]: !prev[k] }));
 
   // Realistic inference metrics calculation based on Params, Quantization & GPU Cluster
+  // Note: MoE reduces active compute (FLOPs), NOT total weight VRAM (all experts stay in VRAM).
+  // Note: KV Cache trades extra VRAM to avoid O(N^2) recomputation during Decode.
   const bytesPerParam = quant === 'fp16' ? 2.0 : quant === 'fp8' ? 1.0 : 0.55;
   const totalVramBudget = gpuCount * 80; // H100 80GB HBM3 each
-  const baseWeightGb = Math.round(modelParamsB * bytesPerParam * (modules.moeSparse ? 0.85 : 1.0));
-  const kvPerReqGb = (contextK / 32) * (modelParamsB / 70) * (modules.kvCache ? 0.45 : 1.35);
+  const baseWeightGb = Math.round(modelParamsB * bytesPerParam);
+  const kvPerReqGb = (contextK / 32) * (modelParamsB / 70) * (modules.kvCache ? 0.85 : 0.12);
   const vramGb = Math.round(baseWeightGb + concurrency * kvPerReqGb * (modules.visionEncoder ? 1.15 : 1.0));
   const isOom = vramGb > totalVramBudget;
 
@@ -248,8 +250,8 @@ export default function AiSandbox({ isDarkMode = true }) {
           </p>
           {[
             { k: 'visionEncoder', label: 'Multimodal Vision (ViT)', desc: 'Đọc ảnh/video patches', icon: Sparkles },
-            { k: 'kvCache', label: 'KV Cache (PagedAttention)', desc: 'Tăng 5x tốc độ sinh chữ', icon: Zap },
-            { k: 'moeSparse', label: 'MoE Sparse Routing', desc: 'Giảm VRAM & tăng TTFT', icon: Cpu },
+            { k: 'kvCache', label: 'KV Cache (PagedAttention)', desc: 'Đổi thêm VRAM lấy tốc độ sinh chữ 5x', icon: Zap },
+            { k: 'moeSparse', label: 'MoE Sparse Routing', desc: 'Giảm FLOPs tính toán (vẫn giữ đủ Weights)', icon: Cpu },
             { k: 'ragVectorDb', label: 'RAG Vector Database', desc: 'Giảm ảo giác (Hallucination)', icon: Database },
             { k: 'mcpTools', label: 'MCP Tool Router', desc: 'Nối Browser / Git / Blender', icon: Bot },
             { k: 'visualCritic', label: 'Visual Critic Loop', desc: 'Tự chụp ảnh & sửa UI/3D', icon: Sliders }

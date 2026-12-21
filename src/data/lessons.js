@@ -63,11 +63,11 @@ export const LESSONS = {
         step: 1,
         title: 'User gõ URL trên trình duyệt',
         badge: 'DNS LOOKUP',
-        metrics: { rtt: '0ms', qps: '1 req/s', cacheStatus: 'DNS Cache Miss', dbLoad: '0%' },
+        metrics: { rtt: '~30ms', qps: '1 req/s', cacheStatus: 'DNS Cache Miss', dbLoad: '0%' },
         explanation: 'Khi người dùng gõ "https://api.example.com", máy khách trước tiên phải tìm kiếm địa chỉ IP thực tế qua hệ thống DNS (Domain Name System).',
         whatChanged: [
-          { type: 'add', text: 'Client gửi DNS query đến Recursive Resolver' },
-          { type: 'info', text: 'Kiểm tra Browser Cache -> OS Hosts -> ISP DNS' }
+          { type: 'add', text: 'Client gửi truy vấn DNS (Recursive Query) tới DNS Resolver (1.1.1.1 / 8.8.8.8)' },
+          { type: 'info', text: 'Thứ tự tra cứu: Browser Cache -> OS Cache/Hosts -> Recursive Resolver -> Root/TLD/Auth' }
         ],
         proTip: 'DNS lookup thường tốn từ 20ms đến 120ms nếu chưa có trong Local Cache. Các công ty lớn dùng Anycast DNS để định tuyến đến máy chủ DNS gần người dùng nhất.',
         nodes: [
@@ -88,8 +88,8 @@ export const LESSONS = {
         metrics: { rtt: '48ms', qps: '1 req/s', cacheStatus: 'TLS 1.3 Established', dbLoad: '0%' },
         explanation: 'Sau khi có IP, Client bắt tay 3 bước TCP (SYN -> SYN-ACK -> ACK) và đàm phán mã hóa TLS 1.3 để thiết lập kênh truyền an toàn HTTPS.',
         whatChanged: [
-          { type: 'add', text: 'Kết nối TCP kết hợp trao đổi khóa Diffie-Hellman (TLS 1.3)' },
-          { type: 'update', text: 'Rút ngắn từ 2 RTT (TLS 1.2) xuống chỉ còn 1 RTT (TLS 1.3)' }
+          { type: 'add', text: 'Bắt tay TCP 3 bước (1 RTT) + trao đổi khóa Diffie-Hellman của TLS 1.3 (1 RTT)' },
+          { type: 'update', text: 'Tổng kết nối mới còn 2 RTT (so với 3 RTT khi dùng TLS 1.2)' }
         ],
         proTip: 'Với TLS 1.3 0-RTT (Early Data), client có thể gửi kèm dữ liệu HTTP ngay trong gói tin đầu tiên nếu đã kết nối trước đó, loại bỏ hoàn toàn độ trễ bắt tay!',
         nodes: [
@@ -129,23 +129,24 @@ export const LESSONS = {
         step: 4,
         title: 'Database Query & Trả về kết quả',
         badge: 'DATA RETRIEVAL',
-        metrics: { rtt: '115ms', qps: '2,400 req/s', cacheStatus: 'Index Hit', dbLoad: '28%' },
-        explanation: 'API Server truy vấn Database qua B-Tree Index, nén kết quả thành JSON (Gzip/Brotli) và gửi ngược lại cho Client render giao diện.',
+        metrics: { rtt: '115ms', qps: '2,400 req/s', cacheStatus: 'No App Cache (DB Index)', dbLoad: '28%' },
+        explanation: 'API Server truy vấn Database qua B-Tree Index, đóng gói JSON (nén Gzip/Brotli) rồi trả ngược qua Load Balancer để mã hóa TLS và gửi về trình duyệt.',
         whatChanged: [
-          { type: 'add', text: 'SQL Query: SELECT * FROM users WHERE id = $1' },
-          { type: 'update', text: 'HTTP 200 OK + Gzip compressed JSON Payload' }
+          { type: 'add', text: 'SQL Query: SELECT * FROM users WHERE id = $1 (B-Tree Index Scan ~2ms)' },
+          { type: 'update', text: 'Response đi ngược API -> Load Balancer (mã hóa HTTPS) -> Client (HTTP 200 OK)' }
         ],
-        proTip: 'Tổng thời gian trọn vẹn của một request tiêu chuẩn từ Việt Nam đến máy chủ Singapore thường mất ~100-130ms, trong đó 80% thời gian là độ trễ đường truyền vật lý (Speed of Light in Fiber).',
+        proTip: 'Lưu ý kiến trúc: API Server nằm trong Private Subnet KHÔNG BAO GIỜ trả gói tin trực tiếp ra Client vượt qua Load Balancer, vì phiên TCP/TLS của Client được duy trì tại Load Balancer!',
         nodes: [
           { id: 'client', name: 'Web Client', type: 'client', x: 80, y: 160, status: 'active', desc: 'DOM Rendered 115ms' },
           { id: 'dns', name: 'DNS Resolver', type: 'dns', x: 260, y: 70, status: 'idle', desc: 'Idle' },
-          { id: 'lb', name: 'Load Balancer', type: 'lb', x: 420, y: 160, status: 'active', desc: 'Pass-through' },
-          { id: 'api', name: 'API Server', type: 'app', x: 600, y: 160, status: 'active', desc: 'Sending Response' },
+          { id: 'lb', name: 'Load Balancer', type: 'lb', x: 420, y: 160, status: 'active', desc: 'TLS Re-Encrypt & Return' },
+          { id: 'api', name: 'API Server', type: 'app', x: 600, y: 160, status: 'active', desc: 'Sending JSON Response' },
           { id: 'db', name: 'Database', type: 'db', x: 780, y: 160, status: 'busy', desc: 'Index Scan (2ms)' }
         ],
         traffic: [
           { from: 'api', to: 'db', label: 'SQL Query', active: true, color: '#f59e0b' },
-          { from: 'api', to: 'client', label: 'HTTP 200 OK (JSON)', active: true, color: '#10b981' }
+          { from: 'api', to: 'lb', label: 'HTTP 200 (Internal)', active: true, color: '#10b981' },
+          { from: 'lb', to: 'client', label: 'HTTPS 200 OK (JSON)', active: true, color: '#10b981' }
         ]
       }
     ]
@@ -192,7 +193,7 @@ export const LESSONS = {
           { type: 'update', text: '92% lượng request được giải phóng tại RAM' },
           { type: 'update', text: 'Database CPU hạ từ 96% xuống còn 12%' }
         ],
-        proTip: 'Theo quy luật Pareto (Quy tắc 80/20): 20% dữ liệu phổ biến nhất sẽ chiếm tới 80% lượt truy cập. Do đó, chỉ cần một cụm Redis nhỏ cũng đủ giải quyết phần lớn áp lực tải.',
+        proTip: 'Quy luật Pareto (80/20): ~20% dữ liệu nóng chiếm ~80% lượt đọc. Lưu ý khi GHI/CẬP NHẬT dữ liệu trong Cache-Aside: hãy Update DB trước rồi XÓA key trong Cache (Delete Cache) thay vì ghi đè trực tiếp lên Cache để tránh lỗi dữ liệu cũ do Race Condition!',
         nodes: [
           { id: 'client', name: 'Users Fleet', type: 'client', x: 100, y: 180, status: 'active', desc: '15,000 Concurrent' },
           { id: 'app', name: 'API Fleet', type: 'app', x: 380, y: 180, status: 'active', desc: 'Fast Cache Lookups' },
@@ -223,6 +224,8 @@ export const LESSONS = {
           { id: 'db', name: 'Primary DB', type: 'db', x: 680, y: 270, status: 'overheat', desc: 'CRASHING (99% CPU)' }
         ],
         traffic: [
+          { from: 'client', to: 'app', label: '25k Spike QPS', active: true, color: '#f43f5e' },
+          { from: 'app', to: 'cache', label: '100% Cache MISS!', active: true, color: '#f59e0b' },
           { from: 'app', to: 'db', label: 'Massive Stampede', active: true, color: '#f43f5e' }
         ]
       },
@@ -267,10 +270,10 @@ export const LESSONS = {
         title: 'Phân tích yêu cầu & Thuật toán mã hóa Base62',
         badge: 'ESTIMATION & ENCODING',
         metrics: { writeQps: '1,200/s', readQps: '120,000/s', readWriteRatio: '100:1', storageYear: '18 TB' },
-        explanation: 'Hệ thống cần rút ngắn URL dài thành mã 7 ký tự. Dùng bảng mã Base62 (a-z, A-Z, 0-9): 62^7 = 3.5 nghìn tỷ liên kết độc nhất, đủ dùng trong 100 năm!',
+        explanation: 'Hệ thống cần rút ngắn URL dài thành mã 7 ký tự. Dùng bảng mã Base62 (0-9, a-z, A-Z): 62^7 ≈ 3.52 nghìn tỷ liên kết độc nhất, đủ dùng hàng trăm năm!',
         whatChanged: [
           { type: 'add', text: 'Tỷ lệ đọc/ghi 100:1 (Read-heavy architecture)' },
-          { type: 'add', text: 'Thuật toán: ID số nguyên 64-bit -> Base62 String (ví dụ: ID 125193 -> "b9f")' }
+          { type: 'add', text: 'Thuật toán: ID số nguyên -> Base62 (bảng 0-9, a-z, A-Z: ID 42,857 = 11×62² + 9×62 + 15 -> "b9f")' }
         ],
         proTip: 'Tuyệt đối không dùng Hash MD5/SHA256 rồi cắt ngắn vì sẽ bị va chạm trùng lặp (Hash Collision) rất nặng khi quy mô lớn.',
         nodes: [
@@ -290,21 +293,22 @@ export const LESSONS = {
         metrics: { cacheHit: '95%', bloomFilter: 'Negative Check (0.01ms)', latency: '4ms', dbReads: '6k/s' },
         explanation: 'Vì tỷ lệ đọc gấp 100 lần ghi, ta bố trí Bloom Filter ở đầu để phát hiện ngay các mã URL giả mạo (không tồn tại) mà không cần truy vấn DB, kết hợp Redis Cache lưu các URL hot.',
         whatChanged: [
-          { type: 'add', text: 'Bloom Filter: Loại bỏ 100% request rác đòi xem link không có' },
-          { type: 'add', text: 'Redis Cluster: Phục vụ 95% lượt click trong 2-4ms' }
+          { type: 'add', text: 'Bloom Filter: Chặn ~99% request link không tồn tại (0% False Negative, ~1% False Positive đi tiếp xuống Cache/DB)' },
+          { type: 'add', text: 'Redis Cluster: Phục vụ 95% lượt click hợp lệ trong 2-4ms; chỉ 5% Cache Miss mới chạm tới KV DB' }
         ],
-        proTip: 'Bloom Filter sử dụng cấu trúc Bit Array và nhiều hàm băm, chiếm dung lượng cực nhỏ (100 triệu phần tử chỉ tốn ~120MB RAM) nhưng xác định cực chuẩn phần tử không tồn tại.',
+        proTip: 'Bloom Filter dùng Bit Array + nhiều hàm băm (100 triệu phần tử chỉ tốn ~120MB RAM). Nếu nó báo "KHÔNG CÓ" thì chắc chắn 100% không tồn tại (0% False Negative); nếu báo "CÓ THỂ CÓ" thì vẫn kiểm tra tiếp ở Cache/DB (~1% False Positive).',
         nodes: [
           { id: 'client', name: 'User Browser', type: 'client', x: 80, y: 180, status: 'active', desc: '120k QPS Clicks' },
           { id: 'lb', name: 'Global CDN / LB', type: 'lb', x: 260, y: 180, status: 'active', desc: 'Anycast DNS' },
-          { id: 'bloom', name: 'Bloom Filter', type: 'service', x: 440, y: 90, status: 'active', desc: 'Fast Existence Check' },
+          { id: 'bloom', name: 'Bloom Filter', type: 'service', x: 440, y: 90, status: 'active', desc: '0% False Negative Check' },
           { id: 'cache', name: 'Redis Cache', type: 'cache', x: 620, y: 90, status: 'active', desc: 'Top 20% Hot Links' },
           { id: 'db', name: 'Sharded KV DB', type: 'db', x: 620, y: 260, status: 'active', desc: 'Cassandra / DynamoDB' }
         ],
         traffic: [
           { from: 'client', to: 'lb', label: 'GET /xyz789', active: true, color: '#10b981' },
           { from: 'lb', to: 'bloom', label: 'Quick Check', active: true, color: '#06b6d4' },
-          { from: 'bloom', to: 'cache', label: 'Cache Lookup', active: true, color: '#10b981' }
+          { from: 'bloom', to: 'cache', label: 'Cache Lookup', active: true, color: '#10b981' },
+          { from: 'cache', to: 'db', label: '5% Cache Miss', active: true, color: '#f59e0b' }
         ]
       },
       {
@@ -375,7 +379,7 @@ export const LESSONS = {
           { type: 'update', text: '84,900 người bị từ chối lịch sự ngay tại RAM ("Hết hàng")' },
           { type: 'update', text: 'Chỉ đúng 100 người mua thành công nhận được Order Token' }
         ],
-        proTip: 'Lua Script trong Redis chạy nguyên tử hoàn toàn: không có lệnh nào khác có thể chen ngang giữa lúc kiểm tra và trừ tồn kho, triệt tiêu hoàn toàn Race Condition.',
+        proTip: 'Lua Script trong Redis chạy nguyên tử hoàn toàn (triệt tiêu Race Condition). Tuy nhiên trong thực tế phải bật Redis AOF/Replication chống mất dữ liệu RAM, và thêm Timeout Rollback (nếu khách không thanh toán sau 10-15 phút thì cộng trả lại tồn kho INCRBY).',
         nodes: [
           { id: 'users', name: '85k Flash Buyers', type: 'client', x: 80, y: 180, status: 'active', desc: '85,000 Requests' },
           { id: 'gateway', name: 'API Gateway', type: 'lb', x: 280, y: 180, status: 'active', desc: 'Rate Limiter' },
@@ -392,16 +396,16 @@ export const LESSONS = {
         title: 'Hàng đợi Kafka & Xử lý đơn hàng bất đồng bộ',
         badge: 'ASYNC FULFILLMENT',
         metrics: { ordersCreated: '100', kafkaBuffer: 'Healthy', dbWriteRate: '10 writes/s', paymentGateway: 'Protected' },
-        explanation: '100 khách hàng may mắn được đẩy vào Message Queue (Kafka/RabbitMQ). Worker Service sẽ rút từng đơn ra, tạo hóa đơn trên SQL DB và gửi cổng thanh toán thong thả mà không lo nghẽn.',
+        explanation: '100 khách hàng giữ suất thành công sẽ được Order Service đẩy sự kiện vào Message Queue (Kafka). Payment/Order Worker rút từng đơn với Idempotency Key (tránh tạo đơn trùng), ghi vào SQL DB và gọi cổng thanh toán êm ái.',
         whatChanged: [
-          { type: 'add', text: 'Kafka Queue đệm đơn hàng thành công' },
-          { type: 'add', text: 'Worker xử lý tuần tự và giữ DB an toàn ở 10 writes/giây' }
+          { type: 'add', text: 'Order Service đẩy 100 đơn hợp lệ vào Kafka Queue sau khi Redis trừ kho thành công' },
+          { type: 'add', text: 'Worker tiêu thụ tuần tự với Idempotency Key, giữ SQL DB an toàn ở ~10 writes/giây' }
         ],
-        proTip: 'Phương pháp đệm hàng đợi (Queue-based Load Leveling) là tiêu chuẩn vàng của Amazon và Shopee để biến đỉnh sóng lưu lượng khổng lồ thành một dòng chảy êm đềm.',
+        proTip: 'Phương pháp đệm hàng đợi (Queue-based Load Leveling) là tiêu chuẩn vàng của Amazon và Shopee. Lưu ý: bản thân Redis không tự đẩy sang Kafka — chính Order Service gọi Redis EVALSHA rồi mới produce message vào Kafka.',
         nodes: [
-          { id: 'redis', name: 'Redis Stock', type: 'cache', x: 120, y: 180, status: 'active', desc: '100 Winners' },
+          { id: 'redis', name: 'Order Svc (Redis OK)', type: 'app', x: 120, y: 180, status: 'active', desc: '100 Winners Verified' },
           { id: 'queue', name: 'Kafka Orders Queue', type: 'queue', x: 380, y: 180, status: 'active', desc: 'Buffered Messages' },
-          { id: 'worker', name: 'Payment Worker', type: 'service', x: 620, y: 180, status: 'active', desc: 'Async Processing' },
+          { id: 'worker', name: 'Payment Worker', type: 'service', x: 620, y: 180, status: 'active', desc: 'Idempotent Processing' },
           { id: 'db', name: 'SQL Database', type: 'db', x: 820, y: 180, status: 'active', desc: 'Safe Writes (10/s)' }
         ],
         traffic: [
@@ -560,6 +564,7 @@ export const LESSONS = {
           { id: 'services', name: 'Tenant Microservices', type: 'app', x: 480, y: 210, status: 'active', desc: 'Protected by ASAP' }
         ],
         traffic: [
+          { from: 'client', to: 'envoyA', label: 'Drained (0%)', active: false, color: '#ef4444' },
           { from: 'client', to: 'envoyB', label: 'Failover Traffic (100%)', active: true, color: '#10b981' },
           { from: 'envoyB', to: 'services', label: 'ASAP Verified Route', active: true, color: '#06b6d4' },
           { from: 'sovereign', to: 'envoyB', label: 'xDS Config Healthy', active: true, color: '#22d3ee', plane: 'control' }
@@ -586,8 +591,8 @@ export const LESSONS = {
         metrics: { networkId: '192.168.1.0/24', usableHosts: '254 IPs', broadcast: '192.168.1.255', gateway: '192.168.1.1' },
         explanation: 'Hai máy cùng mạng LAN (192.168.1.10 và 192.168.1.11 với Mask 255.255.255.0) thực hiện phép toán bit AND giữa IP và Mask để biết chúng có cùng Network ID hay không trước khi gửi gói tin qua L2 Switch.',
         whatChanged: [
-          { type: 'add', text: 'PC-A (192.168.1.10/24) tính Network ID = 192.168.1.0' },
-          { type: 'info', text: 'Cùng subnet -> Gửi trực tiếp qua L2 Switch bằng địa chỉ MAC (không cần qua Router)' }
+          { type: 'add', text: 'PC-A (192.168.1.10/24) tính Network ID = 192.168.1.0 -> Cùng subnet với .11' },
+          { type: 'info', text: 'Gửi ARP Broadcast (FF:FF:FF:FF:FF:FF) qua L2 Switch hỏi MAC của .11 -> Nhận Unicast ARP Reply rồi truyền L2 Frame trực tiếp' }
         ],
         proTip: 'Nếu bạn đổi Subnet Mask sang /26 (255.255.255.192), mạng bị chia thành 4 subnet nhỏ (mỗi subnet chỉ còn 62 host usable: .1-.62, .65-.126...). Bạn có thể thử chia IP ngay trong tab Design Lab -> Networking!',
         nodes: [
@@ -665,7 +670,7 @@ export const LESSONS = {
         title: 'Phân giải DNS phân cấp (Recursive -> Root -> TLD -> Auth)',
         badge: 'DNS RESOLUTION',
         metrics: { protocol: 'UDP 53', cacheTtl: '300s', rtt: '42ms', record: 'A Record' },
-        explanation: 'Khi Cache Miss, DNS Resolver (8.8.8.8) thay mặt máy bạn hỏi lần lượt Root Server (.) -> TLD Server (.com) -> Authoritative DNS để lấy đúng địa chỉ IPv4 của tên miền.',
+        explanation: 'Khi Cache Miss, Client gửi truy vấn đệ quy (Recursive Query) tới DNS Resolver (8.8.8.8). Resolver sẽ thực hiện các truy vấn lặp (Iterative Queries) hỏi lần lượt Root Server (.) -> TLD Server (.com) -> Authoritative DNS để lấy đúng địa chỉ IPv4 của tên miền.',
         whatChanged: [
           { type: 'add', text: 'Client gửi truy vấn UDP Port 53 tới DNS Resolver' },
           { type: 'update', text: 'Authoritative DNS trả về bản ghi A: api.example.com -> 93.184.216.34' }
@@ -703,7 +708,7 @@ export const LESSONS = {
         traffic: [
           { from: 'client', to: 'router', label: 'TCP SYN (:443)', active: true, color: '#38bdf8' },
           { from: 'router', to: 'fw', label: 'Inspect ACL', active: true, color: '#f97316' },
-          { from: 'fw', to: 'web', label: 'SYN-ACK / ACK -> 200 OK', active: true, color: '#10b981' }
+          { from: 'fw', to: 'web', label: 'TCP + TLS 1.3 -> HTTPS', active: true, color: '#10b981' }
         ]
       }
     ]
@@ -724,11 +729,11 @@ export const LESSONS = {
         step: 1,
         title: 'Tokenization & Vector Embeddings (Chữ & Ảnh -> Số)',
         badge: 'INPUT ENCODING',
-        metrics: { vocabSize: '128k Tokens', embedDim: '8,192 dims', modality: 'Text + Vision Patches', phase: 'Prefill' },
+        metrics: { vocabSize: '128k (vd Llama-3)', embedDim: '8,192 dims (70B)', modality: 'Text + Vision Patches', phase: 'Prefill' },
         explanation: 'Model AI không đọc trực tiếp chữ hay ảnh. Tokenizer tách văn bản thành các Token ID (và Vision Encoder cắt ảnh thành các ô vuông 16×16 patch), sau đó ánh xạ mỗi token thành một vector số nhiều nghìn chiều mang ngữ nghĩa.',
         whatChanged: [
-          { type: 'add', text: 'BPE Tokenizer tách câu prompt thành chuỗi số nguyên [15496, 995, ...]' },
-          { type: 'info', text: 'Gắn thêm Positional Encoding (RoPE) để model biết thứ tự trước/sau của từ và vị trí ảnh' }
+          { type: 'add', text: 'BPE Tokenizer tách câu prompt thành chuỗi số nguyên [15496, 995, ...] (ví dụ 128k vocab ở Llama-3)' },
+          { type: 'info', text: 'Vị trí thứ tự token được mã hóa bằng RoPE (Rotary Positional Embedding) khi xoay vector Q/K bên trong tầng Attention' }
         ],
         proTip: 'Đây là lý do model Multimodal (như Astra hay Gemini) có thể đọc ảnh, nghe âm thanh và đọc code chung một lúc: tất cả đều được biến thành cùng một loại Vector Token trước khi vào lõi Transformer!',
         nodes: [
@@ -752,7 +757,7 @@ export const LESSONS = {
           { type: 'add', text: 'Multi-Head Attention liên kết chéo đại từ, biến code và vùng ảnh tương ứng' },
           { type: 'update', text: 'MoE Router kích hoạt thưa (Sparse) giúp model 10x lớn hơn nhưng chạy vẫn nhanh' }
         ],
-        proTip: 'Độ phức tạp của Attention tăng theo bình phương độ dài ngữ cảnh O(N²). Đó là lý do gửi context 128K token tốn TTFT (thời gian ra chữ đầu tiên) lâu hơn nhiều so với 4K token.',
+        proTip: 'Chi phí Prefill của Attention tăng theo O(N²) với độ dài ngữ cảnh N. Khi bật KV Cache ở pha Decode, mỗi chữ mới chỉ tốn O(N) thay vì tính lại toàn bộ O(N²). Lưu ý: MoE giảm FLOPs tính toán nhưng vẫn cần giữ toàn bộ trọng số các Expert trong VRAM!',
         nodes: [
           { id: 'tok', name: 'Embeddings + RoPE', type: 'tokenizer', x: 40, y: 200, status: 'done', desc: 'Sequence Matrix' },
           { id: 'attn', name: 'Multi-Head Attention', type: 'attention', x: 200, y: 140, status: 'busy', desc: 'Softmax(QK^T / √d) · V' },
@@ -806,23 +811,23 @@ export const LESSONS = {
         step: 1,
         title: 'RAG: Truy xuất Tri thức Ngoài qua Vector Database',
         badge: 'KNOWLEDGE RETRIEVAL',
-        metrics: { embedding: 'Dense + BM25', topK: 'Top-8 Chunks', latency: '24ms', hallucination: 'Low (-68%)' },
-        explanation: 'Vì LLM không biết dữ liệu nội bộ mới nhất (codebase, tài liệu công ty), hệ thống RAG biến câu hỏi thành vector, tìm các đoạn tài liệu gần nghĩa nhất trong Vector DB rồi nhồi vào Context trước khi model trả lời.',
+        metrics: { embedding: 'Dense + BM25', topK: 'Top-8 Chunks', latency: '24ms', hallucination: 'Low (Grounded)' },
+        explanation: 'Vì LLM không biết dữ liệu nội bộ mới nhất (codebase, tài liệu công ty), Agent Orchestrator biến câu hỏi thành vector, truy vấn Vector DB lấy các đoạn tài liệu gần nghĩa nhất, rồi ghép vào Prompt gửi tới LLM để trả lời có căn cứ.',
         whatChanged: [
-          { type: 'add', text: 'Hybrid Search (Vector Cosine + Keyword BM25) + Reranker' },
-          { type: 'info', text: 'Gắn trích dẫn nguồn thật vào prompt để chống AI bịa đặt (Hallucination)' }
+          { type: 'add', text: 'Hybrid Search (Vector Cosine + Keyword BM25) + Cross-Encoder Reranker' },
+          { type: 'info', text: 'Agent nhận Top-K chunks từ Vector DB rồi mới tổng hợp thành Prompt gửi LLM (Vector DB không tự gọi LLM)' }
         ],
         proTip: 'RAG tốt không nằm ở Vector DB đắt tiền mà nằm ở chiến lược Chunking (cắt tài liệu giữ đúng ngữ cảnh) và bước Rerank chọn lọc Top-5 đoạn chính xác nhất.',
         nodes: [
           { id: 'user', name: 'User Request', type: 'client', x: 0, y: 200, status: 'active', desc: 'Query / Task' },
           { id: 'agent', name: 'Agent Orchestrator', type: 'agent', x: 160, y: 180, status: 'busy', desc: 'Plan & Context Builder' },
-          { id: 'vdb', name: 'Vector DB (RAG)', type: 'vectordb', x: 260, y: 60, status: 'active', desc: 'Embeddings + Rerank' },
+          { id: 'vdb', name: 'Vector DB (RAG)', type: 'vectordb', x: 240, y: 55, status: 'active', desc: 'Embeddings + Rerank' },
           { id: 'llm', name: 'Frontier LLM Core', type: 'attention', x: 400, y: 180, status: 'active', desc: 'Grounded Reasoning' }
         ],
         traffic: [
           { from: 'user', to: 'agent', label: 'Task Prompt', active: true, color: '#38bdf8' },
-          { from: 'agent', to: 'vdb', label: 'Semantic Search', active: true, color: '#d946ef' },
-          { from: 'vdb', to: 'llm', label: 'Top-K Grounded Docs', active: true, color: '#10b981' }
+          { from: 'agent', to: 'vdb', label: 'Query & Fetch Top-K', active: true, color: '#d946ef' },
+          { from: 'agent', to: 'llm', label: 'Prompt + Grounded Docs', active: true, color: '#10b981' }
         ]
       },
       {
@@ -916,23 +921,23 @@ export const LESSONS = {
         step: 2,
         title: '1 AI Data Center Cần Gì? (Compute, Fabric, Storage & Cooling)',
         badge: 'DATA CENTER INFRA',
-        metrics: { intraNode: 'NVLink 900GB/s+', interNode: 'InfiniBand 800G', rackPower: '80-120 kW/Rack', cooling: 'Liquid Cooling' },
-        explanation: 'Một AI Data Center khác hẳn Data Center web truyền thống: (1) GPU Pods 8x H100/B200 nối nội bộ bằng NVLink cho Tensor Parallelism; (2) Mạng xương sống InfiniBand/RoCEv2 400–800Gbps siêu thấp trễ nối hàng nghìn node; (3) Hệ thống lưu trữ NVMe song song (Lustre/Weka) nạp model hàng trăm GB; (4) Điện áp cao & làm mát bằng chất lỏng trực tiếp (Direct-to-Chip Liquid Cooling).',
+        metrics: { intraNode: 'NVLink 900GB/s (H100)', interNode: 'IB 400G NDR / 800G XDR', rackPower: '80-120 kW/Rack', cooling: 'Liquid Cooling' },
+        explanation: 'Một AI Data Center khác hẳn Data Center web truyền thống: (1) GPU Pods 8x H100 (NVLink 4: 900 GB/s) hoặc B200 (NVLink 5: 1,800 GB/s) cho Tensor Parallelism; (2) Mạng xương sống InfiniBand 400G NDR (H100) / 800G XDR (B200) nối hàng nghìn node; (3) Lưu trữ NVMe song song (Lustre/Weka) nạp weights hàng trăm GB; (4) Làm mát chất lỏng trực tiếp (Direct-to-Chip Liquid Cooling).',
         whatChanged: [
-          { type: 'add', text: 'Tách 2 mạng vật lý: Frontend Ethernet (cho user) và Backend RDMA/InfiniBand (đồng bộ GPU)' },
-          { type: 'alert', text: 'Rack web thường chỉ tốn 5–10 kW điện (làm mát khí), còn 1 rack AI GPU ngốn 80–120 kW -> bắt buộc dùng làm mát chất lỏng!' }
+          { type: 'add', text: 'Tách 2 mạng vật lý: Frontend Ethernet (cho user) và Backend RDMA/InfiniBand (400G NDR / 800G XDR đồng bộ GPU)' },
+          { type: 'alert', text: 'Rack web thường chỉ tốn 5–10 kW điện (làm mát khí), còn 1 rack AI GPU mật độ cao ngốn 80–120 kW -> bắt buộc làm mát chất lỏng!' }
         ],
         proTip: 'Khi huấn luyện hoặc chạy model >100B tham số, 1 GPU (80GB VRAM) không chứa nổi trọng số -> dùng Tensor Parallelism (cắt từng lớp ma trận qua NVLink trong 1 máy 8 GPU) kết hợp Pipeline Parallelism (chia tầng qua InfiniBand giữa nhiều máy).',
         nodes: [
-          { id: 'spine', name: 'InfiniBand 800G Spine', type: 'switch', x: 180, y: 70, status: 'busy', desc: 'Non-Blocking RDMA' },
-          { id: 'podA', name: 'GPU Pod A (8x H100)', type: 'gpu', x: 40, y: 210, status: 'active', desc: 'NVLink Tensor Parallel' },
+          { id: 'spine', name: 'InfiniBand NDR/XDR Spine', type: 'switch', x: 180, y: 70, status: 'busy', desc: '400G–800G Non-Blocking RDMA' },
+          { id: 'podA', name: 'GPU Pod A (8x H100)', type: 'gpu', x: 40, y: 210, status: 'active', desc: 'NVLink 900GB/s Tensor Parallel' },
           { id: 'podB', name: 'GPU Pod B (8x H100)', type: 'gpu', x: 240, y: 240, status: 'active', desc: 'Liquid Cooled 100kW' },
           { id: 'storage', name: 'Parallel NVMe Storage', type: 'db', x: 420, y: 120, status: 'active', desc: 'Model Weights & Checkpoints' },
           { id: 'ctrl', name: 'K8s / Slurm Scheduler', type: 'control-plane', x: 410, y: 260, status: 'active', desc: 'Health & Auto-Heal GPU' }
         ],
         traffic: [
           { from: 'podA', to: 'spine', label: 'All-Reduce RDMA', active: true, color: '#22d3ee' },
-          { from: 'spine', to: 'podB', label: '800 Gbps Fabric', active: true, color: '#22d3ee' },
+          { from: 'spine', to: 'podB', label: '400G/800G Fabric', active: true, color: '#22d3ee' },
           { from: 'storage', to: 'spine', label: 'Load 400GB Weights', active: true, color: '#10b981' },
           { from: 'ctrl', to: 'podB', label: 'Replace Faulty GPU', active: true, color: '#f59e0b', plane: 'control' }
         ]
@@ -944,7 +949,7 @@ export const LESSONS = {
         metrics: { quant: 'FP8 / INT4 (-60% VRAM)', prefixCache: 'Hit 70% TTFT', specDecode: '2.4x Faster', routing: 'Cascading Models' },
         explanation: 'Để vận hành LLM có lãi mà không cháy tiền GPU, mọi hãng AI đều kết hợp 4 kỹ thuật: (1) Quantization nén trọng số FP16 -> FP8/INT4; (2) Prefix Caching dùng chung KV Cache của System Prompt; (3) Speculative Decoding dùng model nhỏ đoán trước 5 token để model lớn duyệt 1 lần; (4) Model Routing phân loại câu dễ về model rẻ.',
         whatChanged: [
-          { type: 'add', text: 'Draft Model nhỏ (1B-3B) chạy Speculative Decoding tăng tốc 2-3x mà đầu ra giống hệt 100%' },
+          { type: 'add', text: 'Draft Model nhỏ (1B-3B) chạy Speculative Decoding tăng tốc ~1.5–2.5x mà vẫn giữ nguyên 100% phân phối xác suất đầu ra (lossless)' },
           { type: 'update', text: 'Semantic & Prefix Cache cắt giảm mạnh chi phí tính toán lặp lại trên các câu hỏi/prompt giống nhau' }
         ],
         proTip: 'Với doanh nghiệp vừa và nhỏ, KHÔNG nên tự mua Data Center GPU ngay — hãy bắt đầu bằng Model Routing + Prefix Caching + Quantized FP8 trên GPU thuê theo giây, chỉ tự build cụm riêng khi chi phí API vượt hàng chục nghìn USD/tháng!',

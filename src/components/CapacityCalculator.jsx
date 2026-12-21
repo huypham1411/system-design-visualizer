@@ -192,8 +192,8 @@ export default function CapacityCalculator({ isDarkMode = true }) {
             {cacheRamGb} GB <span className="text-xs text-slate-400 font-normal">RAM</span>
           </div>
           <div className="text-xs font-mono text-slate-400 flex justify-between">
-            <span>Quy tắc:</span>
-            <span className="text-emerald-300 font-bold">Top 20% Hot Data</span>
+            <span>Công thức trần:</span>
+            <span className="text-emerald-300 font-bold">20% Reads/ngày × 10KB</span>
           </div>
           <div className="text-xs font-mono text-slate-400 flex justify-between">
             <span>Cần khoảng:</span>

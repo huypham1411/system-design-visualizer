@@ -83,7 +83,7 @@ export default function DesignLab({ isDarkMode = true, initialMode = 'scale' }) 
     if (hasCdn) dbTrafficRatio *= 0.65; // CDN giảm 35% static assets
     if (hasAsap) dbTrafficRatio *= 0.85; // ASAP chặn traffic không hợp lệ tại Edge
     if (hasControlPlane) dbTrafficRatio *= 0.85; // Sovereign xDS cân bằng Multi-Tenant Shard
-    if (hasCache) dbTrafficRatio *= 0.12; // Cache gánh 88% read queries
+    if (hasCache) dbTrafficRatio *= 0.10; // Cache gánh 90% read queries
     if (hasReplica) dbTrafficRatio *= 0.5; // Replica gánh 50% read load
     if (hasKafka) dbTrafficRatio *= 0.7; // Queue làm mịn đợt ghi đột biến
 
@@ -109,7 +109,7 @@ export default function DesignLab({ isDarkMode = true, initialMode = 'scale' }) 
       isDbCrashed,
       latency: `${latency}ms`,
       dbCpu: `${dbCpu}%`,
-      cacheHitRate: hasCache ? '91%' : '0%',
+      cacheHitRate: hasCache ? '90%' : '0%',
       status: isDbCrashed ? 'CRITICAL FAILURE' : (isDbOverheated ? 'OVERLOAD WARNING' : 'HEALTHY & SCALABLE')
     };
   };
@@ -229,7 +229,7 @@ export default function DesignLab({ isDarkMode = true, initialMode = 'scale' }) 
     list.push({ from: prevNode, to: 'api', label: 'Forward', active: isRunning, color: '#10b981' });
 
     if (hasCache) {
-      list.push({ from: 'api', to: 'cache', label: 'Cache (91%)', active: isRunning, color: '#06b6d4' });
+      list.push({ from: 'api', to: 'cache', label: 'Cache (90% Hit)', active: isRunning, color: '#06b6d4' });
     }
 
     if (hasKafka) {
