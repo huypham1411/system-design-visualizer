@@ -21,8 +21,8 @@ export const NODE_KNOWLEDGE = {
         io: 'Subwords -> [55, 258, 92684, 15592]'
       },
       {
-        name: '4. Token Embedding Matrix W_E (GPU HBM)',
-        detail: 'Dùng Token ID làm chỉ số dòng để tra bảng ma trận trọng số W_E (V × d, vd 128,256 × 8,192) ra Dense Vector mang ngữ nghĩa.',
+        name: '4. Token Embedding Matrix $W_E$ (GPU HBM)',
+        detail: 'Dùng Token ID làm chỉ số dòng để tra bảng ma trận trọng số $W_E \\in \\mathbb{R}^{V \\times d}$ (vd $128{,}256 \\times 8{,}192$) ra Dense Vector mang ngữ nghĩa.',
         io: 'int32[N] -> fp16[N, 8192]'
       },
       {
@@ -40,19 +40,19 @@ export const NODE_KNOWLEDGE = {
     ioShape: 'Hidden States [N, d] -> Contextual Hidden States [N, d]',
     internals: [
       {
-        name: '1. RMSNorm & Q, K, V Linear Projections',
-        detail: 'Chuẩn hóa vector đầu vào rồi nhân với 3 ma trận W_Q, W_K, W_V để tạo Query (cần tìm gì), Key (chứa thông tin gì), Value (nội dung mang theo).',
+        name: '1. RMSNorm & $Q, K, V$ Linear Projections',
+        detail: 'Chuẩn hóa vector đầu vào rồi nhân với 3 ma trận $W_Q, W_K, W_V$ để tạo Query (cần tìm gì), Key (chứa thông tin gì), Value (nội dung mang theo).',
         io: 'X[N, d] -> Q, K, V (Multi-Head / GQA)'
       },
       {
         name: '2. RoPE (Rotary Positional Embedding)',
-        detail: 'Xoay góc cặp chiều của vector Q và K theo vị trí tuyệt đối để phép nhân Q·K^T tự mang thông tin khoảng cách tương đối giữa 2 token.',
+        detail: 'Xoay góc cặp chiều của vector $Q$ và $K$ theo vị trí tuyệt đối để phép nhân $Q K^\\top$ tự mang thông tin khoảng cách tương đối giữa 2 token.',
         io: 'Q, K -> RoPE(Q, pos), RoPE(K, pos)'
       },
       {
         name: '3. Causal Self-Attention (FlashAttention)',
-        detail: 'Tính Softmax(Q·K^T / √d_k + CausalMask) · V ngay trong SRAM siêu tốc của GPU mà không ghi ma trận N×N ra HBM.',
-        io: 'Prefill O(N²) / Decode O(N) với KV Cache'
+        detail: 'Tính ngay trong SRAM siêu tốc của GPU mà không ghi ma trận $N \\times N$ ra HBM: $$\\text{Attention}(Q, K, V) = \\text{Softmax}\\!\\left(\\frac{Q K^\\top}{\\sqrt{d_k}} + M_{\\text{causal}}\\right) V$$',
+        io: 'Prefill $O(N^2)$ / Decode $O(N)$ với KV Cache'
       },
       {
         name: '4. Residual Connection + MoE / SwiGLU FFN',
@@ -79,13 +79,13 @@ export const NODE_KNOWLEDGE = {
         io: 'H100 FP8 ≈ 1,979 TFLOPS (dense)'
       },
       {
-        name: '3. LM Head (Unembedding Linear Layer W_U)',
-        detail: 'Chiếu vector ẩn cuối cùng từ d chiều (8,192) ra toàn bộ không gian từ điển V (128,256) để chấm điểm từng ứng viên từ kế tiếp.',
+        name: '3. LM Head (Unembedding Linear Layer $W_U$)',
+        detail: 'Chiếu vector ẩn cuối cùng từ $d$ chiều ($8{,}192$) qua ma trận $W_U \\in \\mathbb{R}^{d \\times V}$ ra toàn bộ không gian từ điển $V$ ($128{,}256$) để chấm điểm từng ứng viên từ kế tiếp.',
         io: 'fp16[1, 8192] × W_U -> Logits[128,256]'
       },
       {
         name: '4. Softmax & Sampling (Temp / Top-P / Top-K)',
-        detail: 'Chia Logits cho Temperature, chuẩn hóa thành phân phối xác suất rồi chọn ngẫu nhiên có kiểm soát ra 1 Output Token ID duy nhất.',
+        detail: 'Chuẩn hóa Logits theo nhiệt độ $T$ thành xác suất rồi chọn ngẫu nhiên có kiểm soát ra 1 Output Token ID: $$P(y_i) = \\frac{e^{z_i / T}}{\\sum_{j=1}^{V} e^{z_j / T}}$$',
         io: 'Logits[128,256] -> next_token_id (int32)'
       }
     ],

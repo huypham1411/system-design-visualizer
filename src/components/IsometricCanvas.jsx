@@ -7,6 +7,7 @@ import {
   Move, X, Copy, Check, Search, Play, Square
 } from 'lucide-react';
 import { NODE_KNOWLEDGE } from '../utils/nodeKnowledge';
+import MathText from './MathText';
 
 /**
  * 🎨 2.5D ISOMETRIC ARCHITECTURE CANVAS (V2 — Interactive Drag/Pan + 3-Layer Z-Order + Deep-Dive)
@@ -36,7 +37,9 @@ export default function IsometricCanvas({
   heroVisual = null,
   cycleMode = 'roundtrip', // 'roundtrip' (REQ -> RES) | 'pipeline' (forward-only for AI/LLM stages)
   externalCycleState = null,
-  hideCycleControls = false
+  hideCycleControls = false,
+  onNodeClickOverride = null,
+  highlightedNodeId = null
 }) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -555,11 +558,11 @@ export default function IsometricCanvas({
                 <div className="space-y-1.5">
                   {selectedKnowledge.internals.map((stage, sIdx) => (
                     <div key={sIdx} className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800/90 space-y-1">
-                      <div className="text-[11px] font-bold text-white">{stage.name}</div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed">{stage.detail}</p>
+                      <div className="text-[11px] font-bold text-white"><MathText text={stage.name} /></div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed"><MathText text={stage.detail} /></p>
                       {stage.io && (
                         <div className="text-[10px] font-mono text-amber-300 bg-black/40 px-2 py-1 rounded border border-slate-800">
-                          {stage.io}
+                          <MathText text={stage.io} />
                         </div>
                       )}
                     </div>
@@ -664,7 +667,7 @@ export default function IsometricCanvas({
             const pt = node.pt;
             const isDead = chaosNodes[node.id] || node.status === 'dead';
             const isOverheated = node.status === 'overheat';
-            const isSelected = selectedNode?.id === node.id;
+            const isSelected = selectedNode?.id === node.id || highlightedNodeId === node.id;
             const isCycleHighlight = !!(
               cycleState &&
               cycleState.phase !== 'DONE' &&
@@ -686,6 +689,7 @@ export default function IsometricCanvas({
                 onClick={(e) => {
                   e.stopPropagation();
                   if (didDragRef.current) return;
+                  if (onNodeClickOverride && onNodeClickOverride(node)) return;
                   if (isChaosMode) {
                     onToggleChaosNode(node.id);
                   } else {

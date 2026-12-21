@@ -11,6 +11,7 @@ import DesignLab from './components/DesignLab';
 import EndToEndSimulator from './components/EndToEndSimulator';
 import CapacityCalculator from './components/CapacityCalculator';
 import SearchModal from './components/SearchModal';
+import MathText from './components/MathText';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('lessons'); // 'lessons' | 'lab' | 'calculator'
@@ -237,7 +238,7 @@ export default function App() {
                   </h3>
 
                   <p className="text-sm text-slate-300 leading-relaxed">
-                    {currentStep.explanation}
+                    <MathText text={currentStep.explanation} />
                   </p>
                 </div>
 
@@ -258,7 +259,7 @@ export default function App() {
                         }`}>
                           {diff.type === 'add' ? '+' : diff.type === 'alert' ? '!' : '~'}
                         </span>
-                        <span className="text-slate-300">{diff.text}</span>
+                        <span className="text-slate-300"><MathText text={diff.text} /></span>
                       </div>
                     ))}
                   </div>
@@ -271,7 +272,7 @@ export default function App() {
                     <span>Kinh nghiệm thực chiến (Pro-Tip):</span>
                   </div>
                   <p className="text-xs text-amber-100/90 leading-relaxed">
-                    {currentStep.proTip}
+                    <MathText text={currentStep.proTip} />
                   </p>
                 </div>
               </div>

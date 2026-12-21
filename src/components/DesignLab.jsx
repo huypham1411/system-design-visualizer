@@ -7,6 +7,7 @@ import {
 import IsometricCanvas from './IsometricCanvas';
 import NetworkSandbox from './NetworkSandbox';
 import AiSandbox from './AiSandbox';
+import ArchitectureBuilder from './ArchitectureBuilder';
 
 /**
  * 🛠️ INTERACTIVE DESIGN LAB & TRAFFIC STRESS SIMULATOR
@@ -257,6 +258,7 @@ export default function DesignLab({ isDarkMode = true, initialMode = 'scale' }) 
       {/* 0. Context-Aware Sandbox Mode Switcher */}
       <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-slate-900/70 border border-slate-800 w-fit">
         {[
+          { id: 'builder', label: 'Tự Lắp Ráp & Nối Dây (Cisco Style)', icon: Shield },
           { id: 'scale', label: 'Web Scale & Cloud (QPS)', icon: Layers },
           { id: 'network', label: 'Mạng & Chia IP / Subnet', icon: Network },
           { id: 'ai', label: 'Kiến Trúc AI / LLM & MCP', icon: Brain }
@@ -280,6 +282,7 @@ export default function DesignLab({ isDarkMode = true, initialMode = 'scale' }) 
         })}
       </div>
 
+      {labMode === 'builder' && <ArchitectureBuilder isDarkMode={isDarkMode} />}
       {labMode === 'network' && <NetworkSandbox isDarkMode={isDarkMode} />}
       {labMode === 'ai' && <AiSandbox isDarkMode={isDarkMode} />}
 

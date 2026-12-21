@@ -270,10 +270,10 @@ export const LESSONS = {
         title: 'Phân tích yêu cầu & Thuật toán mã hóa Base62',
         badge: 'ESTIMATION & ENCODING',
         metrics: { writeQps: '1,200/s', readQps: '120,000/s', readWriteRatio: '100:1', storageYear: '18 TB' },
-        explanation: 'Hệ thống cần rút ngắn URL dài thành mã 7 ký tự. Dùng bảng mã Base62 (0-9, a-z, A-Z): 62^7 ≈ 3.52 nghìn tỷ liên kết độc nhất, đủ dùng hàng trăm năm!',
+        explanation: 'Hệ thống cần rút ngắn URL dài thành mã 7 ký tự. Dùng bảng mã Base62 (0-9, a-z, A-Z): $62^7 \\approx 3.52 \\times 10^{12}$ (3.52 nghìn tỷ liên kết độc nhất), đủ dùng hàng trăm năm!',
         whatChanged: [
           { type: 'add', text: 'Tỷ lệ đọc/ghi 100:1 (Read-heavy architecture)' },
-          { type: 'add', text: 'Thuật toán: ID số nguyên -> Base62 (bảng 0-9, a-z, A-Z: ID 42,857 = 11×62² + 9×62 + 15 -> "b9f")' }
+          { type: 'add', text: 'Thuật toán Base62 (0-9, a-z, A-Z): ID $42{,}857 = 11 \\times 62^2 + 9 \\times 62^1 + 15 \\times 62^0 \\rightarrow$ "b9f"' }
         ],
         proTip: 'Tuyệt đối không dùng Hash MD5/SHA256 rồi cắt ngắn vì sẽ bị va chạm trùng lặp (Hash Collision) rất nặng khi quy mô lớn.',
         nodes: [
@@ -757,7 +757,7 @@ export const LESSONS = {
           { type: 'add', text: 'Multi-Head Attention liên kết chéo đại từ, biến code và vùng ảnh tương ứng' },
           { type: 'update', text: 'MoE Router kích hoạt thưa (Sparse) giúp model 10x lớn hơn nhưng chạy vẫn nhanh' }
         ],
-        proTip: 'Chi phí Prefill của Attention tăng theo O(N²) với độ dài ngữ cảnh N. Khi bật KV Cache ở pha Decode, mỗi chữ mới chỉ tốn O(N) thay vì tính lại toàn bộ O(N²). Lưu ý: MoE giảm FLOPs tính toán nhưng vẫn cần giữ toàn bộ trọng số các Expert trong VRAM!',
+        proTip: 'Chi phí Prefill của Attention tăng theo $O(N^2)$ với độ dài ngữ cảnh $N$. Khi bật KV Cache ở pha Decode, mỗi chữ mới chỉ tốn $O(N)$ thay vì tính lại toàn bộ $O(N^2)$ theo công thức $\\text{Softmax}\\!\\left(\\frac{Q K^\\top}{\\sqrt{d_k}}\\right) V$. Lưu ý: MoE giảm FLOPs tính toán nhưng vẫn cần giữ toàn bộ trọng số các Expert trong VRAM!',
         nodes: [
           { id: 'tok', name: 'Embeddings + RoPE', type: 'tokenizer', x: 40, y: 200, status: 'done', desc: 'Sequence Matrix' },
           { id: 'attn', name: 'Multi-Head Attention', type: 'attention', x: 200, y: 140, status: 'busy', desc: 'Softmax(QK^T / √d) · V' },

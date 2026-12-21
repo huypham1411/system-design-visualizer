@@ -4,6 +4,7 @@ import {
   AlertTriangle, CheckCircle2, RotateCcw, BookOpen, ChevronDown, ChevronUp
 } from 'lucide-react';
 import IsometricCanvas from './IsometricCanvas';
+import MathText from './MathText';
 import { analyzeNetworkConfig, CIDR_OPTIONS } from '../utils/networkMath';
 
 export default function NetworkSandbox({ isDarkMode = true }) {
@@ -534,7 +535,9 @@ export default function NetworkSandbox({ isDarkMode = true }) {
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
                   <div className="font-mono font-bold text-emerald-300 mb-0.5">2. Số Host khả dụng (Usable Hosts)</div>
-                  <div className="text-slate-300"><code>2^(32 - CIDR) - 2</code> = <code>2^{analysis.hostBits} - 2 = {analysis.usableHosts}</code> (trừ 1 Network ID &amp; 1 Broadcast).</div>
+                  <div className="text-slate-300">
+                    <MathText text={`$2^{32 - \\text{CIDR}} - 2 = 2^{${analysis.hostBits}} - 2 = ${analysis.usableHosts}$ (trừ 1 Network ID & 1 Broadcast).`} />
+                  </div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
                   <div className="font-mono font-bold text-amber-300 mb-0.5">3. Bước nhảy Subnet (Block Size)</div>
