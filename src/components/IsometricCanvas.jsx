@@ -33,7 +33,10 @@ export default function IsometricCanvas({
   chaosNodes = {},
   onToggleChaosNode = () => {},
   isDarkMode = true,
-  heroVisual = null
+  heroVisual = null,
+  cycleMode = 'roundtrip', // 'roundtrip' (REQ -> RES) | 'pipeline' (forward-only for AI/LLM stages)
+  externalCycleState = null,
+  hideCycleControls = false
 }) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -70,23 +73,26 @@ export default function IsometricCanvas({
     if (validEdges.length === 0) return [];
     const hops = [];
 
-    // Phase 1: Forward Request hops
+    // Phase 1: Forward Request / Pipeline hops
     for (const edge of validEdges) {
       const severed = !!(chaosNodes[edge.from] || chaosNodes[edge.to]);
       hops.push({
-        phase: severed ? 'ERR' : 'REQ',
+        phase: severed ? 'ERR' : (cycleMode === 'pipeline' ? 'FLOW' : 'REQ'),
         fromId: edge.from,
         toId: edge.to,
         edgeFrom: edge.from,
         edgeTo: edge.to,
         reverse: false,
-        label: severed ? `DROP / 503 (${edge.label || 'Timeout'})` : `REQ: ${edge.label || 'Forward'}`,
+        label: severed ? `DROP / 503 (${edge.label || 'Timeout'})` : `${cycleMode === 'pipeline' ? 'FLOW' : 'REQ'}: ${edge.label || 'Forward'}`,
         color: severed ? '#ef4444' : (edge.color || '#38bdf8')
       });
       if (severed) return hops; // Stop cycle at broken link
     }
 
-    // Phase 2: Return Response hops (reverse order)
+    // In one-way pipeline mode (e.g. LLM Transformer stages), DO NOT falsely reverse back through Tokenizer!
+    if (cycleMode === 'pipeline') return hops;
+
+    // Phase 2: Return Response hops (reverse order for Web/Network roundtrip)
     for (let i = validEdges.length - 1; i >= 0; i--) {
       const edge = validEdges[i];
       if (edge.plane === 'control') continue; // Control plane pushes don't return user HTTP payload
@@ -390,39 +396,43 @@ export default function IsometricCanvas({
 
       {/* Top Right: Simulate Cycle + Zoom & Reset Layout Controls */}
       <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-700/60 p-1.5 rounded-xl">
-        <button
-          onClick={() => {
-            if (isCyclePlaying) {
-              setIsCyclePlaying(false);
-              setCycleState(null);
-            } else {
-              setCycleState(null);
-              setIsCyclePlaying(true);
-            }
-          }}
-          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold flex items-center gap-1.5 transition border ${
-            isCyclePlaying
-              ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
-              : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
-          }`}
-          title="Chạy hoạt ảnh 1 chu kỳ đầy đủ: Request đi từ đầu đến cuối rồi Response quay ngược lại"
-        >
-          {isCyclePlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-          <span>{isCyclePlaying ? 'Dừng' : 'Giả lập Req↔Res'}</span>
-        </button>
+        {!hideCycleControls && (
+          <>
+            <button
+              onClick={() => {
+                if (isCyclePlaying) {
+                  setIsCyclePlaying(false);
+                  setCycleState(null);
+                } else {
+                  setCycleState(null);
+                  setIsCyclePlaying(true);
+                }
+              }}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold flex items-center gap-1.5 transition border ${
+                isCyclePlaying
+                  ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+              }`}
+              title={cycleMode === 'pipeline' ? 'Chạy hoạt ảnh luồng xử lý 1 chiều của tầng AI/LLM' : 'Chạy hoạt ảnh 1 chu kỳ đầy đủ: Request đi từ đầu đến cuối rồi Response quay ngược lại'}
+            >
+              {isCyclePlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+              <span>{isCyclePlaying ? 'Dừng' : (cycleMode === 'pipeline' ? 'Giả lập Luồng' : 'Giả lập Req↔Res')}</span>
+            </button>
 
-        {/* Animation Speed Selector (live adjustable without resetting cycle) */}
-        <select
-          value={cycleSpeed}
-          onChange={e => setCycleSpeed(Number(e.target.value))}
-          className="bg-slate-800/90 text-cyan-300 border border-slate-700 rounded-lg px-1.5 py-1.5 text-[11px] font-mono font-bold cursor-pointer focus:outline-none focus:border-cyan-400"
-          title="Chỉnh tốc độ animation gói tin"
-        >
-          <option value={0.5}>0.5x</option>
-          <option value={1}>1x</option>
-          <option value={1.5}>1.5x</option>
-          <option value={2}>2x</option>
-        </select>
+            {/* Animation Speed Selector (live adjustable without resetting cycle) */}
+            <select
+              value={cycleSpeed}
+              onChange={e => setCycleSpeed(Number(e.target.value))}
+              className="bg-slate-800/90 text-cyan-300 border border-slate-700 rounded-lg px-1.5 py-1.5 text-[11px] font-mono font-bold cursor-pointer focus:outline-none focus:border-cyan-400"
+              title="Chỉnh tốc độ animation gói tin"
+            >
+              <option value={0.5}>0.5x</option>
+              <option value={1}>1x</option>
+              <option value={1.5}>1.5x</option>
+              <option value={2}>2x</option>
+            </select>
+          </>
+        )}
 
         <button
           onClick={() => setZoom(z => Math.max(0.65, Number((z - 0.1).toFixed(2))))}
@@ -449,10 +459,10 @@ export default function IsometricCanvas({
       </div>
 
       {/* Interactive Hint Pill (Bottom Left when no Node Inspector or Cycle Badge open) */}
-      {!selectedNode && !isChaosMode && !cycleState && (
+      {!selectedNode && !isChaosMode && !(externalCycleState || cycleState) && (
         <div className="absolute bottom-3 left-4 z-20 flex items-center gap-2 bg-slate-900/80 border border-slate-700/60 text-slate-300 px-3 py-1.5 rounded-xl text-[11px] font-mono backdrop-blur-md pointer-events-none">
           <Move className="w-3.5 h-3.5 text-cyan-400" />
-          <span>Kéo node để giãn · Kéo nền để Pan · Click node xem chi tiết &amp; từ khóa</span>
+          <span>Kéo node để giãn · Kéo nền để Pan · Click node để mổ xẻ kiến trúc bên trong</span>
         </div>
       )}
 
@@ -464,40 +474,43 @@ export default function IsometricCanvas({
         </div>
       )}
 
-      {/* Live Request -> Response Cycle Progress Badge (Bottom Right) */}
-      {cycleState && (
-        <div className={`absolute bottom-3 right-4 z-30 px-3 py-2 rounded-xl border text-[11px] font-mono backdrop-blur-md shadow-xl flex items-center gap-2 max-w-[360px] ${
-          cycleState.phase === 'ERR'
-            ? 'bg-rose-950/90 border-rose-500/60 text-rose-200'
-            : cycleState.phase === 'RES' || cycleState.phase === 'DONE'
-              ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
-              : 'bg-sky-950/90 border-sky-500/60 text-sky-200'
-        }`}>
-          <span className="px-1.5 py-0.5 rounded bg-black/35 font-bold shrink-0">
-            {cycleState.phase === 'DONE'
-              ? 'DONE'
-              : `${cycleState.phase} ${cycleState.hopIndex + 1}/${cycleState.totalHops}`}
-          </span>
-          <span className="truncate">
-            {cycleState.phase === 'DONE'
-              ? 'Hoàn tất 1 chu kỳ Request ↔ Response!'
-              : `${nodes.find(n => n.id === cycleState.fromId)?.name || cycleState.fromId} → ${nodes.find(n => n.id === cycleState.toId)?.name || cycleState.toId}`}
-          </span>
-        </div>
-      )}
+      {/* Live Cycle Progress Badge (Bottom Right) */}
+      {(externalCycleState || cycleState) && (() => {
+        const activeCycle = externalCycleState || cycleState;
+        return (
+          <div className={`absolute bottom-3 right-4 z-30 px-3 py-2 rounded-xl border text-[11px] font-mono backdrop-blur-md shadow-xl flex items-center gap-2 max-w-[380px] ${
+            activeCycle.phase === 'ERR'
+              ? 'bg-rose-950/90 border-rose-500/60 text-rose-200'
+              : activeCycle.phase === 'RES' || activeCycle.phase === 'DONE'
+                ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
+                : 'bg-sky-950/90 border-sky-500/60 text-sky-200'
+          }`}>
+            <span className="px-1.5 py-0.5 rounded bg-black/35 font-bold shrink-0">
+              {activeCycle.phase === 'DONE'
+                ? 'DONE'
+                : `${activeCycle.phase} ${activeCycle.hopIndex + 1}/${activeCycle.totalHops}`}
+            </span>
+            <span className="truncate">
+              {activeCycle.phase === 'DONE'
+                ? 'Hoàn tất 1 chu kỳ hoạt động!'
+                : `${nodes.find(n => n.id === activeCycle.fromId)?.name || activeCycle.fromId} → ${nodes.find(n => n.id === activeCycle.toId)?.name || activeCycle.toId}`}
+            </span>
+          </div>
+        );
+      })()}
 
-      {/* Node Deep-Dive & Research Keywords Card */}
+      {/* Node Deep-Dive & Internal Architecture Drill-Down Card */}
       {selectedNode && selectedKnowledge && (
-        <div className="absolute bottom-3 left-4 right-4 md:right-auto md:w-[430px] z-30 p-3.5 rounded-2xl bg-[#0b1222]/95 border border-cyan-500/45 shadow-2xl backdrop-blur-md space-y-2">
-          <div className="flex items-start justify-between gap-2">
+        <div className="absolute top-14 bottom-3 left-3 right-3 md:right-auto md:w-[460px] z-30 p-4 rounded-2xl bg-[#0b1222]/96 border border-cyan-500/50 shadow-2xl backdrop-blur-md flex flex-col overflow-hidden">
+          <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-800 shrink-0">
             <div>
-              <div className="text-xs font-bold text-white flex items-center gap-2">
+              <div className="text-sm font-bold text-white flex items-center gap-2">
                 <span>{selectedNode.name}</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 uppercase">
                   {selectedNode.type}
                 </span>
               </div>
-              <div className="text-[11px] font-mono text-slate-400">{selectedNode.desc}</div>
+              <div className="text-[11px] font-mono text-slate-400 mt-0.5">{selectedNode.desc}</div>
             </div>
             <button
               onClick={() => setSelectedNode(null)}
@@ -507,28 +520,71 @@ export default function IsometricCanvas({
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className="text-xs text-slate-200 leading-relaxed">
-            <strong className="text-cyan-300">Vai trò:</strong> {selectedKnowledge.role}
-          </p>
-          <p className="text-[11px] text-slate-300 leading-relaxed">
-            <strong className="text-amber-300">Vì sao cần:</strong> {selectedKnowledge.why}
-          </p>
-          <div className="pt-1">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1">
-              <Search className="w-3 h-3 text-cyan-400" />
-              Từ khóa để research sâu hơn (click để copy):
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {selectedKnowledge.keywords.map(kw => (
-                <button
-                  key={kw}
-                  onClick={() => copyKeyword(kw)}
-                  className="text-[10px] font-mono px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-cyan-500/20 border border-slate-700 hover:border-cyan-400/50 text-cyan-200 flex items-center gap-1 transition"
-                >
-                  {copiedKw === kw ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 opacity-60" />}
-                  <span>{kw}</span>
-                </button>
-              ))}
+
+          <div className="overflow-y-auto pr-1 pt-2.5 space-y-3 flex-1">
+            {/* Runtime & I/O Contract */}
+            {(selectedKnowledge.runtime || selectedKnowledge.ioShape) && (
+              <div className="grid grid-cols-1 gap-1.5 text-[10px] font-mono">
+                {selectedKnowledge.runtime && (
+                  <div className="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-indigo-300">
+                    <span className="text-slate-400">Nơi thực thi: </span>{selectedKnowledge.runtime}
+                  </div>
+                )}
+                {selectedKnowledge.ioShape && (
+                  <div className="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 text-emerald-300">
+                    <span className="text-slate-400">I/O Shape: </span>{selectedKnowledge.ioShape}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <p className="text-xs text-slate-200 leading-relaxed">
+              <strong className="text-cyan-300">Vai trò:</strong> {selectedKnowledge.role}
+            </p>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              <strong className="text-amber-300">Vì sao cần:</strong> {selectedKnowledge.why}
+            </p>
+
+            {/* Internal Component Architecture Sub-Pipeline */}
+            {Array.isArray(selectedKnowledge.internals) && selectedKnowledge.internals.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-bold flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5" />
+                  Kiến trúc chi tiết bên trong khối này:
+                </div>
+                <div className="space-y-1.5">
+                  {selectedKnowledge.internals.map((stage, sIdx) => (
+                    <div key={sIdx} className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800/90 space-y-1">
+                      <div className="text-[11px] font-bold text-white">{stage.name}</div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed">{stage.detail}</p>
+                      {stage.io && (
+                        <div className="text-[10px] font-mono text-amber-300 bg-black/40 px-2 py-1 rounded border border-slate-800">
+                          {stage.io}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="pt-1 pb-1">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1">
+                <Search className="w-3 h-3 text-cyan-400" />
+                Từ khóa để research sâu hơn (click để copy):
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {selectedKnowledge.keywords.map(kw => (
+                  <button
+                    key={kw}
+                    onClick={() => copyKeyword(kw)}
+                    className="text-[10px] font-mono px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-cyan-500/20 border border-slate-700 hover:border-cyan-400/50 text-cyan-200 flex items-center gap-1 transition"
+                  >
+                    {copiedKw === kw ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 opacity-60" />}
+                    <span>{kw}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -760,35 +816,36 @@ export default function IsometricCanvas({
             );
           })}
 
-          {/* LAYER 4 (LIVE PACKET ORB): Animated Request -> Response Cycle Orb travelling along Bezier curve */}
-          {cycleState && cycleState.phase !== 'DONE' && (() => {
-            const pA = pointMap.get(cycleState.edgeFrom);
-            const pB = pointMap.get(cycleState.edgeTo);
+          {/* LAYER 4 (LIVE PACKET ORB): Animated Cycle Orb travelling along Bezier curve */}
+          {(externalCycleState || cycleState) && (externalCycleState || cycleState).phase !== 'DONE' && (() => {
+            const activeCycle = externalCycleState || cycleState;
+            const pA = pointMap.get(activeCycle.edgeFrom);
+            const pB = pointMap.get(activeCycle.edgeTo);
             if (!pA || !pB) return null;
             const ctrlX = (pA.x + pB.x) / 2;
             const ctrlY = (pA.y + pB.y) / 2 - 22;
             const evalBez = (u) => {
-              const t = cycleState.reverse ? (1 - u) : u;
+              const t = activeCycle.reverse ? (1 - u) : u;
               const inv = 1 - t;
               return {
                 x: inv * inv * pA.x + 2 * inv * t * ctrlX + t * t * pB.x,
                 y: inv * inv * pA.y + 2 * inv * t * ctrlY + t * t * pB.y
               };
             };
-            const head = evalBez(cycleState.progress);
-            const trail1 = evalBez(Math.max(0, cycleState.progress - 0.06));
-            const trail2 = evalBez(Math.max(0, cycleState.progress - 0.12));
-            const pillW = Math.max(70, cycleState.label.length * 5.6 + 16);
+            const head = evalBez(activeCycle.progress);
+            const trail1 = evalBez(Math.max(0, activeCycle.progress - 0.06));
+            const trail2 = evalBez(Math.max(0, activeCycle.progress - 0.12));
+            const pillW = Math.max(70, activeCycle.label.length * 5.6 + 16);
 
             return (
               <g className="pointer-events-none">
-                <circle cx={trail2.x} cy={trail2.y} r="3.5" fill={cycleState.color} opacity="0.35" />
-                <circle cx={trail1.x} cy={trail1.y} r="5" fill={cycleState.color} opacity="0.65" />
+                <circle cx={trail2.x} cy={trail2.y} r="3.5" fill={activeCycle.color} opacity="0.35" />
+                <circle cx={trail1.x} cy={trail1.y} r="5" fill={activeCycle.color} opacity="0.65" />
                 <circle
                   cx={head.x}
                   cy={head.y}
                   r="8.5"
-                  fill={cycleState.color}
+                  fill={activeCycle.color}
                   stroke="#ffffff"
                   strokeWidth="2"
                   filter="url(#glow-cyan)"
@@ -801,7 +858,7 @@ export default function IsometricCanvas({
                     height="18"
                     rx="9"
                     fill="#091020"
-                    stroke={cycleState.color}
+                    stroke={activeCycle.color}
                     strokeWidth="1.5"
                   />
                   <text
@@ -813,7 +870,7 @@ export default function IsometricCanvas({
                     fontFamily="JetBrains Mono, ui-monospace, monospace"
                     fontWeight="800"
                   >
-                    {cycleState.label}
+                    {activeCycle.label}
                   </text>
                 </g>
               </g>

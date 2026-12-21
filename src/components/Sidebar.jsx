@@ -81,6 +81,21 @@ export default function Sidebar({
         </button>
 
         <button
+          onClick={() => onSelectTab('e2e')}
+          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
+            activeTab === 'e2e'
+              ? 'bg-indigo-500/20 border border-indigo-400/50 text-indigo-200 font-bold'
+              : 'hover:bg-slate-800/40 text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Sparkles className="w-4 h-4 text-indigo-400" />
+          <span>Chu Kỳ Khép Kín (E2E)</span>
+          <span className="ml-auto text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">
+            FULL LOOP
+          </span>
+        </button>
+
+        <button
           onClick={() => onSelectTab('lab')}
           className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition ${
             activeTab === 'lab'

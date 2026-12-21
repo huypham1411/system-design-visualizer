@@ -8,6 +8,7 @@ import Sidebar from './components/Sidebar';
 import IsometricCanvas from './components/IsometricCanvas';
 import TimelineStepper from './components/TimelineStepper';
 import DesignLab from './components/DesignLab';
+import EndToEndSimulator from './components/EndToEndSimulator';
 import CapacityCalculator from './components/CapacityCalculator';
 import SearchModal from './components/SearchModal';
 
@@ -139,6 +140,16 @@ export default function App() {
 
               {/* Action Toolbar */}
               <div className="flex flex-wrap items-center gap-2.5">
+                {/* Jump to Closed-Loop End-to-End Simulator */}
+                <button
+                  onClick={() => setActiveTab('e2e')}
+                  className="px-3 py-2 rounded-xl text-xs font-mono font-bold flex items-center gap-2 border border-indigo-500/50 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 transition"
+                  title="Xem mô phỏng độc lập 1 chu kỳ khép kín xuyên suốt toàn hệ thống"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Chu Kỳ Khép Kín (E2E)</span>
+                </button>
+
                 {/* Context-Aware Custom Sandbox Jump */}
                 <button
                   onClick={() => {
@@ -192,6 +203,7 @@ export default function App() {
                   onToggleChaosNode={handleToggleChaosNode}
                   isDarkMode={isDarkMode}
                   heroVisual={lesson.heroVisual || null}
+                  cycleMode={lesson.moduleId === 'ai-architecture' ? 'pipeline' : 'roundtrip'}
                 />
 
                 {/* Timeline Stepper */}
@@ -264,6 +276,13 @@ export default function App() {
                 </div>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* VIEW 1.5: Standalone End-to-End Closed Cycle Simulator */}
+        {activeTab === 'e2e' && (
+          <div className="p-6 max-w-[1600px] mx-auto w-full space-y-6">
+            <EndToEndSimulator isDarkMode={isDarkMode} />
           </div>
         )}
 
