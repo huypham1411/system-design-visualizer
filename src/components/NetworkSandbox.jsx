@@ -1,41 +1,12 @@
 import React, { useState } from 'react';
 import {
   Wifi, Network, ShieldAlert, Cloud, Globe, Plus, Trash2,
-  AlertTriangle, CheckCircle2, RotateCcw
+  AlertTriangle, CheckCircle2, RotateCcw, BookOpen, ChevronDown, ChevronUp
 } from 'lucide-react';
 import IsometricCanvas from './IsometricCanvas';
-
-function parseIpv4(ip) {
-  const parts = String(ip || '').trim().split('.');
-  if (parts.length !== 4) return null;
-  let val = 0;
-  for (const p of parts) {
-    if (!/^\d{1,3}$/.test(p)) return null;
-    const n = Number(p);
-    if (n < 0 || n > 255) return null;
-    val = (val * 256) + n;
-  }
-  return val >>> 0;
-}
-
-function numToIpv4(num) {
-  return [
-    (num >>> 24) & 255,
-    (num >>> 16) & 255,
-    (num >>> 8) & 255,
-    num & 255
-  ].join('.');
-}
-
-const CIDR_OPTIONS = [
-  { cidr: 24, mask: '255.255.255.0', label: '/24 (255.255.255.0 · 254 hosts)' },
-  { cidr: 26, mask: '255.255.255.192', label: '/26 (255.255.255.192 · 62 hosts)' },
-  { cidr: 28, mask: '255.255.255.240', label: '/28 (255.255.255.240 · 14 hosts)' },
-  { cidr: 16, mask: '255.255.0.0', label: '/16 (255.255.0.0 · 65,534 hosts)' }
-];
+import { analyzeNetworkConfig, CIDR_OPTIONS } from '../utils/networkMath';
 
 export default function NetworkSandbox({ isDarkMode = true }) {
-  // Custom devices within allowed topology rules
   const [devices, setDevices] = useState({
     extraPc: true,
     l2Switch: true,
@@ -44,71 +15,64 @@ export default function NetworkSandbox({ isDarkMode = true }) {
     firewall: true
   });
 
-  // Editable IP / Subnet configuration
   const [clientIp, setClientIp] = useState('192.168.1.10');
   const [cidr, setCidr] = useState(24);
   const [gateway, setGateway] = useState('192.168.1.1');
   const [dnsIp, setDnsIp] = useState('8.8.8.8');
+  const [showFormulas, setShowFormulas] = useState(true);
 
-  // Fault injection toggles
   const [faults, setFaults] = useState({
     dnsDown: false,
     block443: false,
     wanDown: false
   });
 
-  const maskObj = CIDR_OPTIONS.find(c => c.cidr === cidr) || CIDR_OPTIONS[0];
-  const maskNum = parseIpv4(maskObj.mask) >>> 0;
-  const ipNum = parseIpv4(clientIp);
-  const gwNum = parseIpv4(gateway);
+  const analysis = analyzeNetworkConfig({
+    clientIp,
+    cidr,
+    gateway,
+    dnsIp,
+    extraPcEnabled: devices.extraPc
+  });
 
-  const networkId = ipNum !== null ? numToIpv4((ipNum & maskNum) >>> 0) : 'Invalid IP';
-  const broadcastIp = ipNum !== null ? numToIpv4(((ipNum & maskNum) | (~maskNum >>> 0)) >>> 0) : '-';
-  const usableHosts = Math.max(0, Math.pow(2, 32 - cidr) - 2);
+  const primaryIpIssue = analysis.issues[0] || null;
 
-  const sameSubnet =
-    ipNum !== null &&
-    gwNum !== null &&
-    (((ipNum & maskNum) >>> 0) === ((gwNum & maskNum) >>> 0));
-
-  const validGateway = gateway.trim() === '192.168.1.1';
-
-  // Evaluate live network path status
+  // Evaluate live end-to-end status
   let status = 'CONNECTED (200 OK)';
   let statusLevel = 'ok';
-  let diagnosis = `Client ${clientIp}/${cidr} cùng subnet với Gateway ${gateway}. NAT -> DNS (${dnsIp}) -> Firewall :443 -> Web Server thông suốt!`;
+  let diagnosis = `Client ${clientIp}/${cidr} (dải hợp lệ ${analysis.firstHost} – ${analysis.lastHost}) cùng subnet ${analysis.networkId}/${cidr} với Gateway ${gateway}. NAT -> DNS (${dnsIp}) -> Firewall :443 -> Web Server thông suốt!`;
+  let suggestedFix = null;
 
-  if (ipNum === null) {
-    status = 'INVALID CLIENT IPv4';
+  if (primaryIpIssue) {
+    status = primaryIpIssue.title.toUpperCase();
     statusLevel = 'error';
-    diagnosis = `Địa chỉ IPv4 "${clientIp}" sai định dạng (cần 4 octet từ 0-255, vd 192.168.1.10).`;
-  } else if (!sameSubnet) {
-    status = 'ARP FAIL: KHÁC SUBNET';
-    statusLevel = 'error';
-    diagnosis = `Với /${cidr} (${maskObj.mask}), Client (${networkId}) KHÔNG cùng mạng LAN với Gateway ${gateway}. Gói ARP tìm MAC Gateway thất bại!`;
-  } else if (!validGateway) {
-    status = 'GATEWAY UNREACHABLE';
-    statusLevel = 'error';
-    diagnosis = `Router LAN thực tế đang giữ IP 192.168.1.1, không có thiết bị nào mang IP Gateway ${gateway}.`;
+    diagnosis = primaryIpIssue.detail;
+    suggestedFix = primaryIpIssue.fix;
   } else if (faults.wanDown && !devices.backupRouter) {
     status = 'WAN DISCONNECTED';
     statusLevel = 'error';
-    diagnosis = 'Cổng WAN của Router chính bị đứt! Mẹo: hãy bật thêm "Backup Router (HA)" bên trái để dự phòng tự động chuyển tuyến (Failover).';
+    diagnosis = 'Cổng WAN của Router chính bị đứt! Không thể đẩy gói tin ra Internet.';
+    suggestedFix = 'Bật thêm "Backup Router (HA Failover)" bên trái để tự động chuyển tuyến dự phòng.';
   } else if (!devices.dnsServer || faults.dnsDown) {
     status = 'DNS TIMEOUT (UDP 53)';
     statusLevel = 'error';
-    diagnosis = 'Không có DNS Resolver phản hồi để phân giải tên miền sang IP 93.184.216.34.';
+    diagnosis = 'Không có DNS Resolver phản hồi truy vấn UDP 53 nên không phân giải được tên miền sang IP 93.184.216.34.';
+    suggestedFix = 'Bật lại DNS Resolver hoặc tắt sự cố "Tắt DNS".';
   } else if (devices.firewall && faults.block443) {
     status = 'FIREWALL BLOCKED :443';
     statusLevel = 'error';
-    diagnosis = 'Edge Firewall đang chặn cổng TCP 443 (HTTPS) -> Gửi TCP RST về Client!';
+    diagnosis = 'Edge Firewall đang kích hoạt luật DENY trên cổng TCP 443 (HTTPS) -> Trả về TCP RST / DROP gói SYN.';
+    suggestedFix = 'Mở lại Port 443 trên Firewall để hoàn tất TCP 3-Way Handshake.';
   } else if (faults.wanDown && devices.backupRouter) {
     status = 'FAILOVER ACTIVE (200 OK)';
     statusLevel = 'warn';
     diagnosis = 'Router chính đứt WAN, nhưng Backup Router (VRRP/HA) đã tự động tiếp quản định tuyến ra Internet thành công!';
   }
 
-  // Build Isometric nodes & traffic dynamically
+  const lanReachable = analysis.isIpConfigValid;
+  const activeRouterId = faults.wanDown && devices.backupRouter ? 'router2' : 'router';
+
+  // Build Isometric nodes
   const nodes = [
     {
       id: 'pc1',
@@ -116,7 +80,7 @@ export default function NetworkSandbox({ isDarkMode = true }) {
       type: 'client',
       x: 0,
       y: 200,
-      status: statusLevel === 'error' && (!sameSubnet || ipNum === null) ? 'overheat' : 'active',
+      status: !lanReachable ? 'overheat' : 'active',
       desc: `${clientIp}/${cidr}`
     }
   ];
@@ -128,7 +92,7 @@ export default function NetworkSandbox({ isDarkMode = true }) {
       type: 'client',
       x: 110,
       y: 310,
-      status: 'active',
+      status: primaryIpIssue?.code === 'IP_CONFLICT_HOST' ? 'overheat' : 'active',
       desc: `192.168.1.15/${cidr}`
     });
   }
@@ -151,7 +115,7 @@ export default function NetworkSandbox({ isDarkMode = true }) {
     type: 'router',
     x: 260,
     y: 170,
-    status: faults.wanDown ? 'overheat' : 'active',
+    status: faults.wanDown || primaryIpIssue?.code === 'IP_CONFLICT_GATEWAY' ? 'overheat' : 'active',
     desc: faults.wanDown ? 'WAN DOWN!' : 'GW 192.168.1.1'
   });
 
@@ -174,7 +138,7 @@ export default function NetworkSandbox({ isDarkMode = true }) {
       type: 'dns',
       x: 340,
       y: 50,
-      status: faults.dnsDown ? 'overheat' : 'active',
+      status: faults.dnsDown || primaryIpIssue?.code === 'INVALID_DNS_IP' ? 'overheat' : 'active',
       desc: faults.dnsDown ? 'OFFLINE' : dnsIp
     });
   }
@@ -201,42 +165,34 @@ export default function NetworkSandbox({ isDarkMode = true }) {
     desc: '93.184.216.34:443'
   });
 
-  // Build traffic links based on live topology
+  // Build traffic links
   const traffic = [];
-  const activeRouterId = faults.wanDown && devices.backupRouter ? 'router2' : 'router';
-
   if (devices.l2Switch) {
     traffic.push({
       from: 'pc1',
       to: 'sw',
-      label: sameSubnet ? 'L2 Ethernet' : 'ARP FAIL!',
+      label: lanReachable ? 'L2 Ethernet' : 'IP / ARP ERROR!',
       active: true,
-      color: sameSubnet ? '#38bdf8' : '#ef4444'
+      color: lanReachable ? '#38bdf8' : '#ef4444'
     });
     if (devices.extraPc) {
-      traffic.push({ from: 'pc2', to: 'sw', label: 'LAN Link', active: true, color: '#38bdf8' });
-    }
-    if (sameSubnet && validGateway) {
       traffic.push({
-        from: 'sw',
-        to: activeRouterId,
-        label: `GW ${gateway}`,
+        from: 'pc2',
+        to: 'sw',
+        label: primaryIpIssue?.code === 'IP_CONFLICT_HOST' ? 'IP CONFLICT!' : 'LAN Link',
         active: true,
-        color: '#a855f7'
+        color: primaryIpIssue?.code === 'IP_CONFLICT_HOST' ? '#ef4444' : '#38bdf8'
       });
     }
-  } else if (sameSubnet && validGateway) {
-    traffic.push({
-      from: 'pc1',
-      to: activeRouterId,
-      label: 'Direct LAN -> NAT',
-      active: true,
-      color: '#a855f7'
-    });
+    if (lanReachable) {
+      traffic.push({ from: 'sw', to: activeRouterId, label: `GW ${gateway}`, active: true, color: '#a855f7' });
+    }
+  } else if (lanReachable) {
+    traffic.push({ from: 'pc1', to: activeRouterId, label: 'Direct LAN -> NAT', active: true, color: '#a855f7' });
   }
 
   const wanOk = !faults.wanDown || devices.backupRouter;
-  if (sameSubnet && validGateway && wanOk) {
+  if (lanReachable && wanOk) {
     if (devices.dnsServer) {
       traffic.push({
         from: activeRouterId,
@@ -256,22 +212,10 @@ export default function NetworkSandbox({ isDarkMode = true }) {
           color: faults.block443 ? '#ef4444' : '#f97316'
         });
         if (!faults.block443) {
-          traffic.push({
-            from: 'fw',
-            to: 'web',
-            label: 'HTTPS 200 OK',
-            active: true,
-            color: '#10b981'
-          });
+          traffic.push({ from: 'fw', to: 'web', label: 'HTTPS 200 OK', active: true, color: '#10b981' });
         }
       } else {
-        traffic.push({
-          from: activeRouterId,
-          to: 'web',
-          label: 'Direct HTTPS (No FW)',
-          active: true,
-          color: '#10b981'
-        });
+        traffic.push({ from: activeRouterId, to: 'web', label: 'Direct HTTPS (No FW)', active: true, color: '#10b981' });
       }
     }
   }
@@ -288,7 +232,7 @@ export default function NetworkSandbox({ isDarkMode = true }) {
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-sm text-white flex items-center gap-2">
             <Network className="w-4 h-4 text-purple-400" />
-            Custom Mạng & Chia Subnet
+            Custom Mạng & Verify IP/Subnet
           </h3>
           <button
             onClick={() => {
@@ -316,7 +260,9 @@ export default function NetworkSandbox({ isDarkMode = true }) {
               <input
                 value={clientIp}
                 onChange={e => setClientIp(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-xs font-mono text-white"
+                className={`w-full px-2.5 py-1.5 rounded-lg bg-[#090e1a] border text-xs font-mono text-white ${
+                  primaryIpIssue ? 'border-rose-500/70' : 'border-slate-700'
+                }`}
               />
             </div>
             <div>
@@ -328,30 +274,73 @@ export default function NetworkSandbox({ isDarkMode = true }) {
               />
             </div>
           </div>
-          <div>
-            <label className="text-[10px] text-slate-400 block mb-1">Subnet Mask (CIDR)</label>
-            <select
-              value={cidr}
-              onChange={e => setCidr(Number(e.target.value))}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-xs font-mono text-white"
-            >
-              {CIDR_OPTIONS.map(opt => (
-                <option key={opt.cidr} value={opt.cidr}>{opt.label}</option>
-              ))}
-            </select>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-1">Subnet Mask (CIDR)</label>
+              <select
+                value={cidr}
+                onChange={e => setCidr(Number(e.target.value))}
+                className="w-full px-2 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-[11px] font-mono text-white"
+              >
+                {CIDR_OPTIONS.map(opt => (
+                  <option key={opt.cidr} value={opt.cidr}>/{opt.cidr} ({opt.mask})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] text-slate-400 block mb-1">DNS Server</label>
+              <input
+                value={dnsIp}
+                onChange={e => setDnsIp(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#090e1a] border border-slate-700 text-xs font-mono text-white"
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] font-mono">
+
+          {/* Quick Bad-IP Test Presets so user can test Verifier immediately */}
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            <button
+              type="button"
+              onClick={() => { setCidr(26); setClientIp('192.168.1.70'); }}
+              className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700"
+            >
+              Thử lỗi /26 (.70)
+            </button>
+            <button
+              type="button"
+              onClick={() => { setCidr(26); setClientIp('192.168.1.63'); }}
+              className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700"
+            >
+              Thử lỗi Broadcast (.63)
+            </button>
+            <button
+              type="button"
+              onClick={() => { setCidr(24); setClientIp('192.168.1.15'); }}
+              className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-purple-300 border border-slate-700"
+            >
+              Thử trùng IP PC-B
+            </button>
+          </div>
+
+          {/* Computed Subnet Summary */}
+          <div className="grid grid-cols-2 gap-1.5 pt-1 text-[10px] font-mono">
             <div className="p-1.5 rounded bg-slate-800/80">
-              <span className="text-slate-400 block">Network ID</span>
-              <span className="text-cyan-300 font-bold">{networkId}</span>
+              <span className="text-slate-400 block text-[9px]">Network ID</span>
+              <span className="text-cyan-300 font-bold">{analysis.networkId}/{cidr}</span>
             </div>
             <div className="p-1.5 rounded bg-slate-800/80">
-              <span className="text-slate-400 block">Broadcast</span>
-              <span className="text-amber-300 font-bold">{broadcastIp}</span>
+              <span className="text-slate-400 block text-[9px]">Broadcast IP</span>
+              <span className="text-amber-300 font-bold">{analysis.broadcastIp}</span>
             </div>
-            <div className="p-1.5 rounded bg-slate-800/80">
-              <span className="text-slate-400 block">Usable</span>
-              <span className="text-emerald-300 font-bold">{usableHosts}</span>
+            <div className="p-1.5 rounded bg-slate-800/80 col-span-2 flex justify-between items-center">
+              <div>
+                <span className="text-slate-400 block text-[9px]">Dải Usable Host ({analysis.usableHosts} IPs)</span>
+                <span className="text-emerald-300 font-bold">{analysis.firstHost} → {analysis.lastHost}</span>
+              </div>
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-300">
+                Bước nhảy: {analysis.blockSize}
+              </span>
             </div>
           </div>
         </div>
@@ -364,7 +353,7 @@ export default function NetworkSandbox({ isDarkMode = true }) {
           {[
             { k: 'l2Switch', label: 'L2 Switch (VLAN LAN)', icon: Network },
             { k: 'extraPc', label: 'Client PC-B (.15)', icon: Globe },
-            { k: 'backupRouter', label: 'Backup Router (HA Failover)', icon: Wifi },
+            { k: 'backupRouter', label: 'Backup Router (HA)', icon: Wifi },
             { k: 'dnsServer', label: 'DNS Resolver (8.8.8.8)', icon: Cloud },
             { k: 'firewall', label: 'Edge Firewall (:443)', icon: ShieldAlert }
           ].map(item => {
@@ -374,17 +363,17 @@ export default function NetworkSandbox({ isDarkMode = true }) {
               <button
                 key={item.k}
                 onClick={() => toggleDev(item.k)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs transition ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs transition ${
                   on
                     ? 'bg-purple-500/15 border-purple-500/40 text-purple-100'
                     : 'bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-700'
                 }`}
               >
-                <span className="flex items-center gap-2 font-medium">
-                  <Icon className="w-3.5 h-3.5 text-purple-400" />
-                  {item.label}
+                <span className="flex items-center gap-2 font-medium truncate">
+                  <Icon className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                  <span className="truncate">{item.label}</span>
                 </span>
-                <span className="text-[10px] font-mono flex items-center gap-1">
+                <span className="text-[10px] font-mono flex items-center gap-1 shrink-0 whitespace-nowrap">
                   {on ? <><Trash2 className="w-3 h-3 text-rose-400" /> Đang nối</> : <><Plus className="w-3 h-3 text-emerald-400" /> Thêm</>}
                 </span>
               </button>
@@ -419,37 +408,105 @@ export default function NetworkSandbox({ isDarkMode = true }) {
         </div>
       </div>
 
-      {/* Right 2 Columns: Live Isometric Canvas + Diagnosis Banner */}
+      {/* Right 2 Columns: Live Isometric Canvas + Verifier Diagnosis + Subnet Formulas */}
       <div className="lg:col-span-2 space-y-4">
         <IsometricCanvas
           nodes={nodes}
           traffic={traffic}
           metrics={{
-            subnet: `${networkId}/${cidr}`,
+            subnet: `${analysis.networkId}/${cidr}`,
             devices: `${nodes.length} nodes`,
-            nat: devices.backupRouter && faults.wanDown ? 'HA Failover' : 'PAT Active',
+            verify: analysis.isIpConfigValid ? 'IP VALID' : 'IP ERROR',
             status
           }}
           isDarkMode={isDarkMode}
           heroVisual="/visuals/hero-network-topology.png"
         />
 
+        {/* Detailed IP Verification & Diagnosis Banner */}
         <div className={`p-4 rounded-2xl border flex items-start gap-3 ${
           statusLevel === 'error'
-            ? 'bg-rose-500/10 border-rose-500/40 text-rose-200'
+            ? 'bg-rose-500/10 border-rose-500/40 text-rose-100'
             : statusLevel === 'warn'
-              ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
-              : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-200'
+              ? 'bg-amber-500/10 border-amber-500/40 text-amber-100'
+              : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100'
         }`}>
           {statusLevel === 'error' ? (
             <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
           ) : (
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
           )}
-          <div className="space-y-1">
+          <div className="space-y-1.5 flex-1">
             <div className="text-xs font-mono font-bold uppercase tracking-wider">{status}</div>
             <p className="text-xs leading-relaxed opacity-95">{diagnosis}</p>
+            {suggestedFix && (
+              <div className="text-xs font-mono bg-black/25 border border-white/10 rounded-lg px-3 py-1.5 text-amber-200">
+                💡 Cách sửa đúng: {suggestedFix}
+              </div>
+            )}
           </div>
+        </div>
+
+        {/* Bitwise Verification & Core Subnetting Formulas Cheat Sheet */}
+        <div className={`rounded-2xl border overflow-hidden ${
+          isDarkMode ? 'bg-[#121722] border-[#1f293d]' : 'bg-white border-slate-200'
+        }`}>
+          <button
+            type="button"
+            onClick={() => setShowFormulas(s => !s)}
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-mono font-bold text-cyan-300 hover:bg-slate-800/40 transition"
+          >
+            <span className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-cyan-400" />
+              Kiểm chứng Nhị phân (Bitwise AND) & 4 Công thức Chia Subnet cần nhớ
+            </span>
+            {showFormulas ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+
+          {showFormulas && (
+            <div className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-800/80">
+              {/* Live 32-bit Bitwise Table */}
+              <div className="p-3 rounded-xl bg-[#090e1a] border border-slate-800 font-mono text-[11px] space-y-1 overflow-x-auto">
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-400">Client IP ({clientIp}):</span>
+                  <span className="text-sky-300">{analysis.clientBinary}</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-400">Subnet Mask (/{cidr} · {analysis.mask}):</span>
+                  <span className="text-purple-300">{analysis.maskBinary}</span>
+                </div>
+                <div className="border-t border-slate-800 my-1" />
+                <div className="flex justify-between gap-4">
+                  <span className="text-cyan-300 font-bold">Network ID = IP AND Mask ({analysis.networkId}):</span>
+                  <span className="text-cyan-300 font-bold">{analysis.networkBinary}</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-amber-300">Broadcast = NetID OR (~Mask) ({analysis.broadcastIp}):</span>
+                  <span className="text-amber-300">{analysis.broadcastBinary}</span>
+                </div>
+              </div>
+
+              {/* 4 Core Formulas */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
+                <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
+                  <div className="font-mono font-bold text-cyan-300 mb-0.5">1. Network ID (Định danh mạng)</div>
+                  <div className="text-slate-300"><code>Network ID = IP AND Subnet Mask</code>. Hai máy cùng mạng LAN khi và chỉ khi có <strong>cùng Network ID</strong>.</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
+                  <div className="font-mono font-bold text-emerald-300 mb-0.5">2. Số Host khả dụng (Usable Hosts)</div>
+                  <div className="text-slate-300"><code>2^(32 - CIDR) - 2</code> = <code>2^{analysis.hostBits} - 2 = {analysis.usableHosts}</code> (trừ 1 Network ID &amp; 1 Broadcast).</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
+                  <div className="font-mono font-bold text-amber-300 mb-0.5">3. Bước nhảy Subnet (Block Size)</div>
+                  <div className="text-slate-300"><code>256 - Octet Mask</code> = <strong>{analysis.blockSize}</strong>. VD ở <code>/26</code> (.192): các mạng con chia theo bước 64 (<code>.0, .64, .128, .192</code>).</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
+                  <div className="font-mono font-bold text-rose-300 mb-0.5">4. Quy tắc gán IP hợp lệ</div>
+                  <div className="text-slate-300">IP máy trạm phải nằm trong <code>[NetID + 1 .. Broadcast - 1]</code>, không trùng Gateway và không trùng máy khác trên LAN.</div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
