@@ -46,6 +46,14 @@ export const MODULES = [
     icon: 'Brain',
     badge: '3 Flagship AI',
     lessons: ['llm-transformer-internals', 'multimodal-agent-rag-mcp', 'ai-datacenter-production']
+  },
+  {
+    id: 'graphics-gpu',
+    title: 'Module 07: Graphics & GPU Architecture',
+    subtitle: 'CPU ↔ GPU Pipeline, Compute Shaders, Tile Binning & SDF Rendering',
+    icon: 'Cpu',
+    badge: '1 Deep Dive',
+    lessons: ['gpu-compute-tiled-sdf']
   }
 ];
 
@@ -964,6 +972,109 @@ export const LESSONS = {
           { from: 'router', to: 'draft', label: 'Fast Draft Gen', active: true, color: '#38bdf8' },
           { from: 'draft', to: 'main', label: 'Batch Verify (2.4x)', active: true, color: '#10b981' },
           { from: 'cache', to: 'main', label: 'Skip Prefill Compute', active: true, color: '#a855f7' }
+        ]
+      }
+    ]
+  },
+  'gpu-compute-tiled-sdf': {
+    id: 'gpu-compute-tiled-sdf',
+    moduleId: 'graphics-gpu',
+    title: 'Compute-Based Tiled SDF Renderer',
+    subtitle: 'Cách CPU & GPU phối hợp dựng đồ họa thuần WebGPU Compute Shader (Blick / Vello / Magicalbat)',
+    difficulty: 'ADVANCED',
+    readTime: '10 min',
+    tags: ['WebGPU', 'WGSL', 'Compute Shader', 'Tile Binning', 'SDF', 'GPU Architecture'],
+    steps: [
+      {
+        step: 1,
+        title: 'Tiến hóa GPU: Từ Fixed-Function Tam Giác → Pure Compute',
+        badge: 'GPU EVOLUTION',
+        metrics: { warpSize: '32 (NV) / 64 (AMD)', workgroup: '16×16 = 256', drawCalls: '0 Triangles', api: 'WebGPU / WGSL' },
+        explanation: 'GPU đời đầu là máy vẽ tam giác cố định (Fixed-Function: Vertex -> Rasterizer -> Fragment). Ngày nay GPU là bộ xử lý song song đa năng chạy hàng nghìn luồng cùng lúc (nhóm theo Warp 32 trên NVIDIA, Wavefront 64 trên AMD). Các renderer 2D hiện đại như Blick, Vello hay OneDraw bỏ qua hoàn toàn pipeline tam giác và dùng 100% Compute Shader + SDF để vẽ hình sắc nét ở mọi độ phóng đại.',
+        whatChanged: [
+          { type: 'info', text: 'Pipeline truyền thống: CPU chuẩn bị mesh tam giác -> Vertex Shader -> Rasterizer -> Fragment Shader' },
+          { type: 'add', text: 'Pipeline thuần Compute: CPU nén lệnh vẽ vào Storage Buffer -> GPU Compute tự chia Tile, tính SDF & ghi thẳng ra Texture' }
+        ],
+        proTip: 'Kích thước Workgroup 16×16 = 256 threads là "con số vàng" trong đồ họa Compute vì chia hết cho cả Warp 32 (NVIDIA) lẫn Wavefront 64 (AMD), tận dụng tối đa đơn vị thực thi SIMD phần cứng.',
+        nodes: [
+          { id: 'cpu', name: 'CPU (JS / Host)', type: 'app', x: 60, y: 170, status: 'active', desc: 'Scene Logic & Command Pack' },
+          { id: 'pcie', name: 'PCIe Bus / Queue', type: 'lb', x: 230, y: 170, status: 'active', desc: 'writeBuffer & submit()' },
+          { id: 'gpu', name: 'GPU Compute Cores', type: 'gpu', x: 400, y: 170, status: 'busy', desc: 'Massive Parallel Workgroups' },
+          { id: 'screen', name: 'Output Texture', type: 'client', x: 560, y: 170, status: 'idle', desc: 'Swapchain Canvas' }
+        ],
+        traffic: [
+          { from: 'cpu', to: 'pcie', label: 'Packed Commands', active: true, color: '#38bdf8' },
+          { from: 'pcie', to: 'gpu', label: 'Dispatch Workgroups', active: true, color: '#a855f7' },
+          { from: 'gpu', to: 'screen', label: 'textureStore RGBA', active: true, color: '#10b981' }
+        ]
+      },
+      {
+        step: 2,
+        title: 'CPU Scene Encoding: Đóng gói Tagged Draw Commands vào Storage Buffer',
+        badge: 'CPU -> VRAM',
+        metrics: { format: 'Flat u32/f32 Stream', colorPack: '1× u32 (8-bit RGBA)', drawCalls: '1 Buffer Upload', overhead: 'Minimal CPU' },
+        explanation: 'Thay vì gọi API vẽ từng hình riêng lẻ, CPU tuần tự ghi toàn bộ vật thể 2D (Circle, Rounded Rect...) thành một mảng byte phẳng dạng Tagged Union: [tag=1, posX, posY, radius, rgba_u32] hoặc [tag=2, x, y, w, h, rgba_u32], rồi đẩy 1 lần duy nhất lên GPU Storage Buffer qua device.queue.writeBuffer().',
+        whatChanged: [
+          { type: 'add', text: 'Màu RGBA 4 kênh (8-bit) được nén gọn vào đúng 1 số nguyên u32 để tiết kiệm băng thông VRAM' },
+          { type: 'add', text: 'Gửi kèm ViewUniform { width, height } để Shader biết kích thước khung hình và chặn luồng tràn biên' }
+        ],
+        proTip: 'Cần giữ tuyệt đối đồng bộ thứ tự byte (memory layout/alignment) giữa bộ mã hóa JavaScript trên CPU và hàm decode_circle() / decode_rect() trong WGSL trên GPU.',
+        nodes: [
+          { id: 'scene', name: 'Scene Objects (CPU)', type: 'app', x: 60, y: 170, status: 'active', desc: 'Circles, Rects, Z-Order' },
+          { id: 'encoder', name: 'Byte Stream Packer', type: 'service', x: 230, y: 170, status: 'busy', desc: 'Tag + Params + RGBA u32' },
+          { id: 'storage', name: 'PackedCmds Buffer', type: 'cache', x: 410, y: 100, status: 'active', desc: 'VRAM STORAGE Read-Only' },
+          { id: 'uniform', name: 'ViewUniform Buffer', type: 'cache', x: 410, y: 240, status: 'active', desc: 'VRAM UNIFORM (W, H)' }
+        ],
+        traffic: [
+          { from: 'scene', to: 'encoder', label: 'Encode Shapes', active: true, color: '#38bdf8' },
+          { from: 'encoder', to: 'storage', label: 'queue.writeBuffer()', active: true, color: '#f59e0b' },
+          { from: 'encoder', to: 'uniform', label: 'Upload W × H', active: true, color: '#818cf8' }
+        ]
+      },
+      {
+        step: 3,
+        title: 'Pass 1 — Coarse Tile Binning: Chia lưới 16×16 & Gom danh sách bằng atomicAdd',
+        badge: 'GPU PASS 1: BINNING',
+        metrics: { tileSize: '16 × 16 px', sync: 'atomicAdd()', complexity: 'O(Tiles × Shapes)', raster: 'No Color Read' },
+        explanation: 'Nếu mỗi pixel đều duyệt hết 10.000 hình trên màn hình thì GPU sẽ nghẽn cổ chai O(Pixels × AllShapes). Pass 1 chia màn hình thành lưới ô 16×16 pixel, kiểm tra va chạm AABB/SDF xem hình nào cắt ô nào (bỏ qua đọc màu), rồi dùng atomicAdd() cấp phát chỉ số vào Storage Buffer chung gồm 3 mảng: tile_offsets, tile_counts và tile_draw_indices.',
+        whatChanged: [
+          { type: 'add', text: 'Mỗi Tile biết chính xác vị trí bắt đầu (tile_offsets) và số lượng hình cắt nó (tile_counts)' },
+          { type: 'alert', text: 'Vì nhiều Workgroup chạy song song, bắt buộc đồng bộ bằng atomicAdd() và kiểm tra chống tràn bộ đệm (buffer overflow)' }
+        ],
+        proTip: 'Đây là bước đột phá về hiệu năng của kiến trúc Tile-Based Rendering: vùng trống trên màn hình có tile_count = 0 sẽ kết thúc gần như tức thì ở Pass 2!',
+        nodes: [
+          { id: 'storage', name: 'PackedCmds Buffer', type: 'cache', x: 60, y: 170, status: 'active', desc: 'All Scene Shapes' },
+          { id: 'coarse', name: 'Coarse Binning Shader', type: 'gpu', x: 240, y: 170, status: 'busy', desc: 'AABB / SDF Tile Hit Test' },
+          { id: 'atomic', name: 'Global Atomic Counter', type: 'control-plane', x: 420, y: 85, status: 'busy', desc: 'atomicAdd() Slot Alloc' },
+          { id: 'tilebuf', name: 'Tile Index Buffers', type: 'db', x: 420, y: 245, status: 'active', desc: 'offsets + counts + indices' }
+        ],
+        traffic: [
+          { from: 'storage', to: 'coarse', label: 'Read Geometry Only', active: true, color: '#38bdf8' },
+          { from: 'coarse', to: 'atomic', label: 'atomicAdd(count)', active: true, color: '#f43f5e' },
+          { from: 'coarse', to: 'tilebuf', label: 'Write Tile Lists', active: true, color: '#10b981' }
+        ]
+      },
+      {
+        step: 4,
+        title: 'Pass 2 — Fine Raster Compute: Tính SDF, Khử Răng Cưa & Trộn Màu Porter-Duff',
+        badge: 'GPU PASS 2: RASTER',
+        metrics: { perPixel: '1 Thread / Pixel', aaFilter: 'smoothstep(-0.57, 0.57)', blend: 'Porter-Duff Over', output: 'textureStore()' },
+        explanation: 'Pass 2 (fine.wgsl) chạy 1 thread cho mỗi pixel (global_invocation_id.xy) trong workgroup 16×16. Pixel đọc tile_offsets[workgroup_id] và chỉ lặp qua các hình cắt đúng ô của nó: tính hàm khoảng cách SDF (circleSDF / rectSDF), đổi khoảng cách thành độ phủ khử răng cưa mượt smoothstep(-0.57, +0.57, d), trộn màu trong suốt theo công thức Porter-Duff Over rồi gọi textureStore() xuất thẳng ra màn hình.',
+        whatChanged: [
+          { type: 'add', text: 'Bounds check ở đầu shader: if (global_id.x >= width || global_id.y >= height) return;' },
+          { type: 'update', text: 'Khử răng cưa toán học bằng SDF cho đường cong tròn/bo góc mịn tuyệt đối không cần MSAA tốn VRAM' }
+        ],
+        proTip: 'Với kích thước màn hình không chia hết cho 16 (ví dụ 1000×700), số workgroup phải làm tròn lên ceil(W/16) × ceil(H/16), vì vậy câu lệnh bounds check ở đầu Fine Shader là bắt buộc để tránh ghi tràn texture.',
+        nodes: [
+          { id: 'tilebuf', name: 'Tile Index Buffers', type: 'db', x: 50, y: 110, status: 'active', desc: 'Per-Tile Shape Slice' },
+          { id: 'storage', name: 'PackedCmds Buffer', type: 'cache', x: 50, y: 245, status: 'active', desc: 'Decode Tag + Color' },
+          { id: 'fine', name: 'Fine Raster (fine.wgsl)', type: 'gpu', x: 260, y: 175, status: 'busy', desc: 'SDF + AA + Over Blend' },
+          { id: 'canvas', name: 'Swapchain Texture', type: 'client', x: 470, y: 175, status: 'active', desc: 'textureStore() -> Display' }
+        ],
+        traffic: [
+          { from: 'tilebuf', to: 'fine', label: 'Offset + Count', active: true, color: '#14b8a6' },
+          { from: 'storage', to: 'fine', label: 'Decode Circle/Rect', active: true, color: '#38bdf8' },
+          { from: 'fine', to: 'canvas', label: 'Write Final RGBA', active: true, color: '#10b981' }
         ]
       }
     ]

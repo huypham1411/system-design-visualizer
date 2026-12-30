@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   Layers, Zap, Database, Globe, ChevronDown, ChevronRight, 
   Search, Sun, Moon, Sliders, Calculator, BookOpen, Sparkles,
-  Network, Brain
+  Network, Brain, Cpu
 } from 'lucide-react';
 import { MODULES, LESSONS } from '../data/lessons';
 
@@ -29,6 +29,7 @@ export default function Sidebar({
       case 'Globe': return Globe;
       case 'Network': return Network;
       case 'Brain': return Brain;
+      case 'Cpu': return Cpu;
       default: return BookOpen;
     }
   };

@@ -585,5 +585,125 @@ export const E2E_FLOWS = [
         detail: 'Agent trả kết quả đã được kiểm chứng thực tế về cho User — khép kín hoàn chỉnh 1 chu kỳ Agentic AI!'
       }
     ]
+  },
+  {
+    id: 'gpu-tiled-sdf-renderer',
+    title: 'GPU Compute-Based Tiled SDF Renderer (CPU → WebGPU)',
+    subtitle: 'Chu kỳ dựng hình 1 frame: JS/CPU Encode Draw Commands → PCIe Storage Buffer → CommandEncoder Dispatch (16×16) → Coarse Tile Binning (atomicAdd) → Fine Raster SDF + AA + Porter-Duff Over → textureStore → Display',
+    badge: 'GPU / WEBGPU COMPUTE',
+    accent: '#06b6d4',
+    keyFact: 'Bỏ qua hoàn toàn Vertex/Triangle/Fragment Pipeline truyền thống! Màn hình được chia thành các Tile 16×16 (256 threads/workgroup — bội số của 32-thread NVIDIA Warp & 64-thread AMD Wavefront). Pass 1 gom danh sách shape cắt từng tile (Tile Binning), Pass 2 chỉ duyệt đúng các shape thuộc tile đó để tính SDF + khử răng cưa mượt + trộn màu rồi ghi thẳng ra Texture hiển thị.',
+    nodes: [
+      { id: 'cpu_enc', name: 'CPU Scene Encoder', type: 'app', x: 0, y: 190, status: 'active', desc: 'JS · Pack Tagged Commands' },
+      { id: 'vram_buf', name: 'VRAM Storage Buffers', type: 'cache', x: 145, y: 95, status: 'active', desc: 'PackedCmds + ViewUniform' },
+      { id: 'cmd_enc', name: 'WebGPU CommandQueue', type: 'control-plane', x: 145, y: 290, status: 'active', desc: 'CommandEncoder + Dispatch' },
+      { id: 'coarse', name: 'Pass 1: Coarse Binning', type: 'gpu', x: 300, y: 95, status: 'busy', desc: '16×16 Tile AABB + atomicAdd' },
+      { id: 'tile_idx', name: 'Tile Index Buffers', type: 'db', x: 430, y: 190, status: 'active', desc: 'Offsets + Counts + Indices' },
+      { id: 'fine', name: 'Pass 2: Fine SDF Raster', type: 'gpu', x: 300, y: 290, status: 'busy', desc: 'SDF + AA + Porter-Duff Over' },
+      { id: 'display', name: 'Swapchain Canvas', type: 'client', x: 0, y: 365, status: 'active', desc: 'textureStore -> 60-120 FPS' }
+    ],
+    traffic: [
+      { from: 'cpu_enc', to: 'vram_buf', label: '1. queue.writeBuffer()', active: true, color: '#38bdf8' },
+      { from: 'cpu_enc', to: 'cmd_enc', label: '2. Record Compute Passes', active: true, color: '#818cf8' },
+      { from: 'vram_buf', to: 'coarse', label: '3. Read Packed Shapes', active: true, color: '#a855f7' },
+      { from: 'cmd_enc', to: 'coarse', label: '4. Dispatch Coarse Tiles', active: true, color: '#f59e0b' },
+      { from: 'coarse', to: 'tile_idx', label: '5. atomicAdd Tile Lists', active: true, color: '#f43f5e' },
+      { from: 'tile_idx', to: 'fine', label: '6. Per-Tile Shape Slice', active: true, color: '#14b8a6' },
+      { from: 'cmd_enc', to: 'fine', label: '7. Dispatch 16×16 Pixels', active: true, color: '#f59e0b' },
+      { from: 'fine', to: 'display', label: '8. textureStore RGBA', active: true, color: '#10b981' }
+    ],
+    hops: [
+      {
+        phase: 'ENCODE (CPU)',
+        fromId: 'cpu_enc',
+        toId: 'vram_buf',
+        edgeFrom: 'cpu_enc',
+        edgeTo: 'vram_buf',
+        reverse: false,
+        color: '#38bdf8',
+        label: 'Pack Tagged Draw Commands -> VRAM',
+        payloadIn: 'Scene Objects: Circles, Rounded Rects, Colors',
+        payloadOut: 'u32[] Stream: [tag=1, x, y, r, rgba_u32 | tag=2, x, y, w, h, rgba_u32]',
+        detail: 'CPU tuần tự nén từng hình khối thành luồng byte phẳng dạng Tagged Union (tag 1 = Circle, tag 2 = Rect, màu RGBA nén gọn vào 1 u32) rồi gọi device.queue.writeBuffer() đẩy qua PCIe lên GPU Storage Buffer.'
+      },
+      {
+        phase: 'RECORD (CPU)',
+        fromId: 'cpu_enc',
+        toId: 'cmd_enc',
+        edgeFrom: 'cpu_enc',
+        edgeTo: 'cmd_enc',
+        reverse: false,
+        color: '#818cf8',
+        label: 'Record CommandEncoder & BindGroups',
+        payloadIn: 'ViewUniform { width, height } + BindGroup Layout',
+        payloadOut: 'GPUCommandBuffer (2 Compute Passes) -> queue.submit()',
+        detail: 'CPU không gọi vẽ từng vật thể (không có hàng nghìn draw call). Thay vào đó CPU chỉ ghi 1 CommandBuffer gồm 2 Compute Pass và bấm queue.submit() để GPU tự chạy song song toàn bộ.'
+      },
+      {
+        phase: 'PASS 1: COARSE',
+        fromId: 'vram_buf',
+        toId: 'coarse',
+        edgeFrom: 'vram_buf',
+        edgeTo: 'coarse',
+        reverse: false,
+        color: '#a855f7',
+        label: 'Tile Culling (16×16 Screen Grid)',
+        payloadIn: 'Packed Draw Commands + Tile Grid (ceil(W/16) × ceil(H/16))',
+        payloadOut: 'Per-Tile Intersection Hits (AABB / Rect SDF Test)',
+        detail: 'Màn hình được chia thành lưới các ô 16×16 pixel. Coarse Compute Shader kiểm tra va chạm giữa từng hình khối với khung bao (AABB/SDF) của từng ô — bỏ qua bước đọc màu sắc vì giai đoạn này chỉ lọc va chạm.'
+      },
+      {
+        phase: 'ATOMIC BINNING',
+        fromId: 'coarse',
+        toId: 'tile_idx',
+        edgeFrom: 'coarse',
+        edgeTo: 'tile_idx',
+        reverse: false,
+        color: '#f43f5e',
+        label: 'Global Sync via atomicAdd()',
+        payloadIn: 'Intersecting Shape Indices per Tile',
+        payloadOut: 'tile_offsets[tile], tile_counts[tile], tile_draw_indices[]',
+        detail: 'Các workgroup chạy song song dùng atomicAdd() trên Storage Buffer read-write để cấp phát vùng nhớ liên tiếp không ghi đè nhau, lưu lại vị trí bắt đầu (offset), số lượng (count) và danh sách chỉ số shape của riêng từng tile.'
+      },
+      {
+        phase: 'DISPATCH FINE',
+        fromId: 'cmd_enc',
+        toId: 'fine',
+        edgeFrom: 'cmd_enc',
+        edgeTo: 'fine',
+        reverse: false,
+        color: '#f59e0b',
+        label: 'Dispatch Workgroups (16×16 = 256 threads)',
+        payloadIn: 'global_invocation_id (pixel x,y) + workgroup_id (tile x,y)',
+        payloadOut: 'Bounds Check: skip if global_id.xy >= (width, height)',
+        detail: 'Pass 2 (fine.wgsl) chạy 1 luồng GPU cho mỗi pixel trong workgroup 16×16 (256 threads — khớp hoàn hảo phần cứng Warp 32 của NVIDIA và Wavefront 64 của AMD). Luồng ngoài khung hình được loại ngay bằng bounds check.'
+      },
+      {
+        phase: 'PASS 2: FINE SDF',
+        fromId: 'tile_idx',
+        toId: 'fine',
+        edgeFrom: 'tile_idx',
+        edgeTo: 'fine',
+        reverse: false,
+        color: '#14b8a6',
+        label: 'Per-Pixel SDF + AA + Porter-Duff Over',
+        payloadIn: 'Only shapes in tile_draw_indices[offset .. offset+count]',
+        payloadOut: 'Exact Analytical Color RGBA (O(Pixels × ShapesPerTile))',
+        detail: 'Mỗi pixel chỉ duyệt ĐÚNG các hình nằm trong tile của nó (thay vì duyệt toàn bộ scene): giải mã tag -> tính hàm khoảng cách circleSDF/rectSDF -> khử răng cưa mượt smoothstep(-0.57, +0.57, dist) -> trộn alpha Porter-Duff Over.'
+      },
+      {
+        phase: 'PRESENT',
+        fromId: 'fine',
+        toId: 'display',
+        edgeFrom: 'fine',
+        edgeTo: 'display',
+        reverse: false,
+        color: '#10b981',
+        label: 'textureStore() -> Swapchain Canvas',
+        payloadIn: 'Final Composited vec4<f32> RGBA per Pixel',
+        payloadOut: 'Rendered Frame on Screen (0 Triangle Draw Calls!)',
+        detail: 'Compute Shader ghi trực tiếp màu cuối cùng ra Storage/Swapchain Texture bằng textureStore(outTex, global_id.xy, color) để hiển thị lên màn hình — khép kín 1 chu kỳ dựng hình thuần Compute cực nhanh (kiến trúc của Blick & Vello).'
+      }
+    ]
   }
 ];
