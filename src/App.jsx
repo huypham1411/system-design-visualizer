@@ -12,8 +12,10 @@ import EndToEndSimulator from './components/EndToEndSimulator';
 import CapacityCalculator from './components/CapacityCalculator';
 import SearchModal from './components/SearchModal';
 import MathText from './components/MathText';
+import { useI18n } from './i18n/index.jsx';
 
 export default function App() {
+  const { t, localizeLesson } = useI18n();
   const [activeTab, setActiveTab] = useState('lessons'); // 'lessons' | 'lab' | 'calculator'
   const [labMode, setLabMode] = useState('scale'); // 'scale' | 'network' | 'ai'
   const [currentLessonId, setCurrentLessonId] = useState('request-lifecycle');
@@ -24,7 +26,7 @@ export default function App() {
   const [chaosNodes, setChaosNodes] = useState({});
   const [copiedMermaid, setCopiedMermaid] = useState(false);
 
-  const lesson = LESSONS[currentLessonId] || LESSONS['request-lifecycle'];
+  const lesson = localizeLesson(LESSONS[currentLessonId] || LESSONS['request-lifecycle']);
   const steps = lesson.steps || [];
   const currentStep = steps[currentStepIndex] || steps[0];
 
@@ -121,7 +123,7 @@ export default function App() {
                     {lesson.difficulty}
                   </span>
                   <span className="text-xs text-slate-400 font-mono">
-                    Đọc ~ {lesson.readTime}
+                    {t('readApprox')} {lesson.readTime}
                   </span>
                   <div className="flex items-center gap-1.5 ml-2">
                     {lesson.tags.map(t => (
@@ -145,10 +147,10 @@ export default function App() {
                 <button
                   onClick={() => setActiveTab('e2e')}
                   className="px-3 py-2 rounded-xl text-xs font-mono font-bold flex items-center gap-2 border border-indigo-500/50 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 transition"
-                  title="Xem mô phỏng độc lập 1 chu kỳ khép kín xuyên suốt toàn hệ thống"
+                  title={t('btnE2ETitle')}
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>Chu Kỳ Khép Kín (E2E)</span>
+                  <span>{t('btnE2E')}</span>
                 </button>
 
                 {/* Context-Aware Custom Sandbox Jump */}
@@ -158,10 +160,10 @@ export default function App() {
                     setActiveTab('lab');
                   }}
                   className="px-3 py-2 rounded-xl text-xs font-mono font-bold flex items-center gap-2 border border-cyan-500/50 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 transition"
-                  title="Mở Sandbox để tự chỉnh thiết bị, IP/Subnet hoặc tham số theo đúng loại sơ đồ này"
+                  title={t('btnCustomSandboxTitle')}
                 >
                   <Sliders className="w-4 h-4" />
-                  <span>Custom Sơ Đồ Này</span>
+                  <span>{t('btnCustomSandbox')}</span>
                 </button>
 
                 {/* Chaos Monkey Toggle */}
@@ -172,20 +174,20 @@ export default function App() {
                       ? 'bg-rose-500/20 border-rose-500 text-rose-300 shadow-glow-rose' 
                       : 'bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500'
                   }`}
-                  title="Bật chế độ mô phỏng đánh sập server node"
+                  title={t('btnChaosTitle')}
                 >
                   <AlertTriangle className={`w-4 h-4 ${isChaosMode ? 'text-rose-400' : 'text-amber-400'}`} />
-                  <span>Chaos Simulator</span>
+                  <span>{t('btnChaos')}</span>
                 </button>
 
                 {/* Export Mermaid.js */}
                 <button
                   onClick={copyMermaidCode}
                   className="px-3 py-2 rounded-xl text-xs font-mono border border-slate-700 bg-slate-800/60 hover:bg-slate-700 text-slate-300 transition flex items-center gap-2"
-                  title="Copy sơ đồ dưới dạng mã Mermaid.js"
+                  title={t('btnMermaidTitle')}
                 >
                   {copiedMermaid ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedMermaid ? 'Đã chép Mermaid' : 'Mermaid Code'}</span>
+                  <span>{copiedMermaid ? t('btnMermaidCopied') : t('btnMermaid')}</span>
                 </button>
               </div>
             </div>
@@ -245,7 +247,7 @@ export default function App() {
                 {/* "What Changed" Architectural Diff */}
                 <div className={`p-5 rounded-2xl border ${isDarkMode ? 'bg-[#121722] border-[#1f293d]' : 'bg-white border-slate-200 shadow-sm'} space-y-2.5`}>
                   <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
-                    Thay đổi trong kiến trúc:
+                    {t('whatChangedHeading')}
                   </h4>
                   <div className="space-y-2">
                     {currentStep.whatChanged.map((diff, dIdx) => (
@@ -269,7 +271,7 @@ export default function App() {
                 <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 space-y-2">
                   <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
                     <Sparkles className="w-4 h-4" />
-                    <span>Kinh nghiệm thực chiến (Pro-Tip):</span>
+                    <span>{t('proTipHeading')}</span>
                   </div>
                   <p className="text-xs text-amber-100/90 leading-relaxed">
                     <MathText text={currentStep.proTip} />
@@ -292,10 +294,10 @@ export default function App() {
           <div className="p-6 max-w-[1600px] mx-auto w-full space-y-6">
             <div className="pb-4 border-b border-slate-700/50">
               <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-                🛠️ Interactive Design Lab
+                {t('labTitle')}
               </h2>
               <p className="text-sm text-slate-400 mt-1">
-                Kéo thả các thành phần kiến trúc và kiểm tra áp lực tải (Stress Testing) thời gian thực từ 1k đến 200k QPS!
+                {t('labSubtitle')}
               </p>
             </div>
             <DesignLab isDarkMode={isDarkMode} initialMode={labMode} />
@@ -307,10 +309,10 @@ export default function App() {
           <div className="p-6 max-w-[1600px] mx-auto w-full space-y-6">
             <div className="pb-4 border-b border-slate-700/50">
               <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-                🧮 Back-of-the-Envelope Capacity Estimator
+                {t('calcTitle')}
               </h2>
               <p className="text-sm text-slate-400 mt-1">
-                Công cụ tính toán lưu lượng, dung lượng đĩa và RAM cache chuẩn cấu trúc phỏng vấn System Design tại Big Tech.
+                {t('calcSubtitle')}
               </p>
             </div>
             <CapacityCalculator isDarkMode={isDarkMode} />

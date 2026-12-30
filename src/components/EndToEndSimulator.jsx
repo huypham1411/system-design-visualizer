@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import IsometricCanvas from './IsometricCanvas';
 import { E2E_FLOWS } from '../data/e2eFlows';
+import { useI18n } from '../i18n/index.jsx';
 
 /**
  * 🔄 STANDALONE END-TO-END FULL SYSTEM CYCLE SIMULATOR
@@ -14,13 +15,14 @@ import { E2E_FLOWS } from '../data/e2eFlows';
  * kèm Live Payload / Tensor Inspector và Drill-Down kiến trúc nội bộ từng khối.
  */
 export default function EndToEndSimulator({ isDarkMode = true }) {
+  const { t, localizeE2EFlow } = useI18n();
   const [selectedFlowId, setSelectedFlowId] = useState(E2E_FLOWS[0].id);
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [hopIndex, setHopIndex] = useState(0);
   const [progress, setProgress] = useState(0);
 
-  const flow = E2E_FLOWS.find(f => f.id === selectedFlowId) || E2E_FLOWS[0];
+  const flow = localizeE2EFlow(E2E_FLOWS.find(f => f.id === selectedFlowId) || E2E_FLOWS[0]);
   const hops = flow.hops;
   const currentHop = hops[hopIndex] || hops[0];
 
@@ -125,7 +127,7 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
                 END-TO-END CLOSED CYCLE
               </span>
               <span className="text-xs font-mono text-slate-400">
-                Mô phỏng xuyên suốt 1 chu kỳ độc lập · Click vào bất kỳ khối 3D nào để mổ xẻ kiến trúc bên trong
+                {t('e2eTagline')}
               </span>
             </div>
             <h2 className="text-xl font-bold text-white tracking-tight">{flow.title}</h2>
@@ -134,8 +136,9 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
         </div>
 
         {/* 4 Closed-Loop System Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-          {E2E_FLOWS.map(item => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
+          {E2E_FLOWS.map(rawItem => {
+            const item = localizeE2EFlow(rawItem);
             const active = item.id === flow.id;
             return (
               <button
@@ -158,7 +161,7 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
                   >
                     {item.badge}
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400">{item.hops.length} chặng</span>
+                  <span className="text-[10px] font-mono text-slate-400">{item.hops.length} {t('e2eHopsUnit')}</span>
                 </div>
                 <div className={`text-xs font-bold leading-snug ${active ? 'text-white' : 'text-slate-300'}`}>
                   {item.title}
@@ -189,14 +192,14 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
             }`}
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            <span>{isPlaying ? 'Tạm dừng' : (hopIndex === hops.length - 1 && progress >= 1 ? 'Chạy lại chu kỳ' : 'Chạy tiếp')}</span>
+            <span>{isPlaying ? t('e2ePause') : (hopIndex === hops.length - 1 && progress >= 1 ? t('e2eReplay') : t('e2eResume'))}</span>
           </button>
 
           <button
             onClick={handleStepBack}
             disabled={hopIndex === 0}
             className="p-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 text-slate-200 disabled:opacity-40 transition"
-            title="Lùi 1 chặng"
+            title={t('e2eBackTitle')}
           >
             <SkipBack className="w-4 h-4" />
           </button>
@@ -205,7 +208,7 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
             onClick={handleStepNext}
             disabled={hopIndex >= hops.length - 1}
             className="p-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 text-slate-200 disabled:opacity-40 transition"
-            title="Tiến 1 chặng"
+            title={t('e2eNextTitle')}
           >
             <SkipForward className="w-4 h-4" />
           </button>
@@ -213,7 +216,7 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
           <button
             onClick={handleRestart}
             className="p-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-700 text-slate-200 transition"
-            title="Chạy lại từ chặng 1"
+            title={t('e2eRestartTitle')}
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -221,7 +224,7 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
 
         {/* Speed Selector */}
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-mono text-slate-400">Tốc độ:</span>
+          <span className="text-[11px] font-mono text-slate-400">{t('e2eSpeed')}:</span>
           <div className="flex items-center rounded-xl border border-slate-700/80 bg-slate-900/90 p-0.5">
             {[0.5, 1, 1.5, 2].map(spd => (
               <button
@@ -295,7 +298,7 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
                   backgroundColor: `${currentHop.color}1a`
                 }}
               >
-                CHẶNG {hopIndex + 1}/{hops.length} · {currentHop.phase}
+                {t('e2eHopsUnit').toUpperCase()} {hopIndex + 1}/{hops.length} · {currentHop.phase}
               </span>
               <div className="flex items-center gap-1.5 text-sm font-bold text-white">
                 <span>{fromNode?.name || currentHop.fromId}</span>
@@ -309,13 +312,13 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="p-3 rounded-xl bg-slate-900/75 border border-slate-800 space-y-1">
               <div className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold">
-                Dữ liệu đầu vào (Input Payload / Tensor)
+                {t('e2eInput')}
               </div>
               <div className="text-xs font-mono text-slate-200 break-words">{currentHop.payloadIn}</div>
             </div>
             <div className="p-3 rounded-xl bg-slate-900/75 border border-slate-800 space-y-1">
               <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
-                Dữ liệu sau xử lý (Output Payload / Tensor)
+                {t('e2eOutput')}
               </div>
               <div className="text-xs font-mono text-emerald-200 break-words">{currentHop.payloadOut}</div>
             </div>
@@ -329,7 +332,7 @@ export default function EndToEndSimulator({ isDarkMode = true }) {
           <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-start gap-2.5 text-xs text-indigo-200">
             <Info className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
             <div>
-              <strong className="text-indigo-300">Điểm cốt lõi kiến trúc:</strong> {flow.keyFact}
+              <strong className="text-indigo-300">{t('e2eKeyFact')}</strong> {flow.keyFact}
             </div>
           </div>
         </div>

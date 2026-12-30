@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw, Play, Pause } from 'lucide-react';
+import { useI18n } from '../i18n/index.jsx';
 
 /**
  * ⏱️ TIMELINE STEPPER COMPONENT
@@ -15,6 +16,7 @@ export default function TimelineStepper({
   onReplay = () => {},
   isDarkMode = true 
 }) {
+  const { t } = useI18n();
   const total = steps.length;
   const current = steps[currentStepIndex] || steps[0];
 
@@ -49,7 +51,7 @@ export default function TimelineStepper({
               }`}>
                 {st.step}
               </span>
-              <span className="hidden sm:inline">{st.badge || `Bước ${st.step}`}</span>
+              <span className="hidden sm:inline">{st.badge || `${t('stepLabel')} ${st.step}`}</span>
             </button>
           );
         })}
@@ -60,7 +62,7 @@ export default function TimelineStepper({
         <button
           onClick={onReplay}
           className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 border border-slate-700/60 transition"
-          title="Replay animation (Phím R)"
+          title={t('stepReplayTitle')}
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -71,7 +73,7 @@ export default function TimelineStepper({
           className="px-3 py-1.5 rounded-xl border border-slate-700/60 text-slate-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-800 transition flex items-center gap-1 text-xs font-mono"
         >
           <ChevronLeft className="w-4 h-4" />
-          <span className="hidden sm:inline">Trước</span>
+          <span className="hidden sm:inline">{t('stepPrev')}</span>
         </button>
 
         <span className="text-xs font-mono text-slate-400 px-2">
@@ -83,7 +85,7 @@ export default function TimelineStepper({
           onClick={onNext}
           className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 text-xs font-mono shadow-sm"
         >
-          <span>Tiếp theo</span>
+          <span>{t('stepNext')}</span>
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Search, X, Layers, Clock, ArrowRight, Zap, Database, Globe } from 'lucide-react';
 import { LESSONS, MODULES } from '../data/lessons';
+import { useI18n } from '../i18n/index.jsx';
 
 export default function SearchModal({ isOpen, onClose, onSelectLesson }) {
   const [query, setQuery] = useState('');
+  const { t, localizeLesson } = useI18n();
 
   // Keyboard shortcut Ctrl + K
   useEffect(() => {
@@ -24,7 +26,7 @@ export default function SearchModal({ isOpen, onClose, onSelectLesson }) {
 
   if (!isOpen) return null;
 
-  const allLessons = Object.values(LESSONS);
+  const allLessons = Object.values(LESSONS).map(localizeLesson);
   const filtered = allLessons.filter(l => {
     const q = query.toLowerCase();
     return (
@@ -43,7 +45,7 @@ export default function SearchModal({ isOpen, onClose, onSelectLesson }) {
           <input
             type="text"
             autoFocus
-            placeholder="Tìm bài học, chủ đề (DNS, Redis, Envoy, Atlassian, Kafka, Flash Sale...)..."
+            placeholder={t('searchPlaceholderFull')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="flex-1 bg-transparent border-none outline-none text-slate-100 placeholder:text-slate-500 text-sm font-sans"
@@ -58,7 +60,7 @@ export default function SearchModal({ isOpen, onClose, onSelectLesson }) {
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {filtered.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-sm">
-              Không tìm thấy bài học nào khớp với "{query}"
+              {t('searchNoResults')} "{query}"
             </div>
           ) : (
             filtered.map(lesson => (
